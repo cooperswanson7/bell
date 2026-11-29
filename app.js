@@ -48,7 +48,7 @@
   }
 
   async function refresh() {
-    try { draw((await api('/messages?after=' + last)).messages); first = false; $('status').textContent = 'Bell'; }
+    try { draw((await api('/messages?after=' + last)).messages); first = false; $('status').textContent = 'Plate'; }
     catch { $('status').textContent = 'Offline'; }
   }
 
@@ -74,7 +74,7 @@
     if (!navigator.mediaDevices || !window.MediaRecorder) { note('This browser cannot record. Use the keyboard mic instead.'); return; }
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { note('Mic is blocked. Allow the microphone for Bell in Settings.'); return; }
+    catch { note('Mic is blocked. Allow the microphone for Plate in Settings.'); return; }
     const type = pickType();
     chunks = [];
     rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
@@ -107,9 +107,9 @@
 
   async function enableBuzz() {
     try {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) { note('Add Bell to your Home Screen first (Share, then Add to Home Screen), then open it from there.'); return; }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) { note('Add Plate to your Home Screen first (Share, then Add to Home Screen), then open it from there.'); return; }
       const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { note('Buzz is blocked. Allow notifications for Bell in Settings.'); return; }
+      if (perm !== 'granted') { note('Buzz is blocked. Allow notifications for Plate in Settings.'); return; }
       const reg = await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) ||
         (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(cfg.vapidPublicKey) }));
