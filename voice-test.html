@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plate voice test</title>
+<style>
+  body { margin: 0; padding: 28px 22px; background: #E6D8BC; color: #3A2C24; font: 16px/1.45 -apple-system, system-ui, sans-serif; max-width: 520px; margin-inline: auto; }
+  h1 { font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; font-size: 32px; margin: 0 0 6px; }
+  p { margin: 8px 0 16px; color: #5A4A3D; }
+  button, select, textarea { font: inherit; border-radius: 14px; border: 1.5px solid rgba(58,44,36,.35); padding: 12px 14px; background: rgba(255,255,255,.4); color: inherit; width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+  button { background: #34452F; color: #E6D8BC; border: 0; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  #log { white-space: pre-wrap; font-size: 14px; background: rgba(58,44,36,.08); border-radius: 14px; padding: 12px 14px; min-height: 60px; }
+  textarea { min-height: 96px; }
+</style>
+</head>
+<body>
+<h1>Plate voice test</h1>
+<p>This tests a natural voice that runs on your phone. It downloads about 90 MB once. Use Wi-Fi. Nothing is sent anywhere and nothing is charged.</p>
+<button id="load">1. Load the voice</button>
+<select id="voice" disabled>
+  <option value="af_heart">Heart (warm, female)</option>
+  <option value="af_bella">Bella (female)</option>
+  <option value="am_michael">Michael (male)</option>
+  <option value="bf_emma">Emma (British, female)</option>
+</select>
+<textarea id="text" disabled>Daniel's cash is next, and it's due tomorrow, not today. Luke's card comes after that. Want me to move anything?</textarea>
+<button id="say" disabled>2. Say it</button>
+<div id="log">Waiting. Tap step 1.</div>
+<script type="module">
+  const $ = (id) => document.getElementById(id), log = (t) => { $('log').textContent = t; };
+  let tts = null;
+  $('load').onclick = async () => {
+    $('load').disabled = true;
+    const t0 = performance.now();
+    try {
+      log('Loading the code...');
+      const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+      let pct = 0;
+      tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+        dtype: 'q8', device: 'wasm',
+        progress_callback: (p) => { if (p && p.status === 'progress' && p.progress) { pct = Math.round(p.progress); log('Downloading the voice: ' + pct + '%'); } },
+      });
+      log('Ready in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' seconds. Tap step 2.');
+      ['voice', 'text', 'say'].forEach((i) => ($(i).disabled = false));
+    } catch (e) { log('Could not load it: ' + (e && e.message ? e.message : e) + '\nTell Claude this message.'); $('load').disabled = false; }
+  };
+  $('say').onclick = async () => {
+    $('say').disabled = true;
+    const text = $('text').value.trim();
+    if (!text) { $('say').disabled = false; return; }
+    const t0 = performance.now();
+    try {
+      log('Making the voice note...');
+      const audio = await tts.generate(text, { voice: $('voice').value });
+      const secs = (performance.now() - t0) / 1000;
+      const url = URL.createObjectURL(audio.toBlob());
+      const a = new Audio(url);
+      await a.play();
+      log('Took ' + secs.toFixed(1) + ' seconds to make ' + text.length + ' characters. Playing now.\nTell Claude: how did it sound, and was the wait OK?');
+    } catch (e) { log('Could not play it: ' + (e && e.message ? e.message : e) + '\nTell Claude this message.'); }
+    $('say').disabled = false;
+  };
+</script>
+</body>
+</html>
