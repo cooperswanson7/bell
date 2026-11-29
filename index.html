@@ -26,11 +26,14 @@
   button.quiet { background: #232323; color: #ddd; }
   #setup { padding: 24px 18px; display: none; flex-direction: column; gap: 14px; }
   #setup h1 { margin: 0; font-size: 22px; }
+  .play { background: none; border: 0; padding: 0 0 0 8px; color: #8fa8ff; font-size: 13px; }
+  header button { padding: 6px 12px; font-size: 13px; }
+  #mic.live { background: #d93a3a; color: #fff; }
   #note { font-size: 13px; color: #9a9a9a; padding: 0 16px 6px; min-height: 18px; }
 </style>
 </head>
 <body>
-<header><span id="status">Bell</span><button class="quiet" id="buzz" hidden>Turn on buzz</button></header>
+<header><span id="status">Bell</span><span><button class="quiet" id="voice">Voice: off</button> <button class="quiet" id="buzz" hidden>Turn on buzz</button></span></header>
 
 <section id="setup">
   <h1>Bell</h1>
@@ -42,6 +45,7 @@
 <div id="thread"></div>
 <div id="note"></div>
 <form id="send">
+  <button type="button" class="quiet" id="mic">Mic</button>
   <input type="text" id="text" placeholder="Say something" autocomplete="off" enterkeyhint="send">
   <button>Send</button>
 </form>
