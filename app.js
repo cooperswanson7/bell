@@ -47,9 +47,41 @@
     voice = vs.sort((a, b) => rank(b) - rank(a))[0] || null;
   }
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-  const unlockSpeech = () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {} };
-  const stopSpeak = () => { try { speechSynthesis.cancel(); } catch {} };
-  function speak(t, onend) {
+  // natural British voice (George), runs on this device; falls back to the built-in voice until ready
+  const VOICE_ID = 'bm_george';
+  const player = new Audio(); let tts = null, ttsLoading = null, ttsPct = 0, ttsFail = false, speakToken = 0;
+  const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  function loadVoice() {
+    if (tts || ttsLoading || ttsFail) return ttsLoading;
+    ttsLoading = (async () => {
+      try {
+        const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+        tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+          dtype: 'q8', device: 'wasm',
+          progress_callback: (p) => { if (p && p.status === 'progress' && p.progress) { ttsPct = Math.round(p.progress); if (screen === 'settings') paintSettings(); } },
+        });
+      } catch { ttsFail = true; }
+      ttsLoading = null; if (screen === 'settings') paintSettings();
+    })();
+    return ttsLoading;
+  }
+  const unlockSpeech = () => { try { player.src = SILENT; player.play().catch(() => {}); } catch {} try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {} };
+  const stopSpeak = () => { speakToken++; try { player.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} };
+  async function speak(t, onend) {
+    if (!t) { if (onend) onend(); return; }
+    if (tts) {
+      const my = ++speakToken;
+      try {
+        const audio = await tts.generate(t, { voice: VOICE_ID });
+        if (my !== speakToken) return;
+        const url = URL.createObjectURL(audio.toBlob());
+        player.onended = () => { URL.revokeObjectURL(url); if (my === speakToken && onend) onend(); };
+        player.onerror = player.onended; player.src = url; await player.play(); return;
+      } catch { if (my !== speakToken) return; }
+    } else loadVoice();
+    speakBasic(t, onend);
+  }
+  function speakBasic(t, onend) {
     if (!('speechSynthesis' in window) || !t) { if (onend) onend(); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t); if (voice) u.voice = voice; u.rate = 1.02;
@@ -83,6 +115,7 @@
     $('soundBtn').textContent = soundOn() ? 'On' : 'Off'; $('soundBtn').setAttribute('aria-pressed', soundOn());
     const on = 'Notification' in window && Notification.permission === 'granted';
     $('buzzBtn').textContent = on ? 'On' : 'Turn on';
+    $('voiceState').textContent = tts ? 'George ready' : ttsFail ? 'Basic voice' : ttsLoading ? 'Loading ' + ttsPct + '%' : 'Not loaded';
   }
   function setTalk(phase) {
     const t = $('talk'); t.dataset.phase = phase;
@@ -270,8 +303,8 @@
   $('closeType').onclick = () => show('home'); $('closePhoto').onclick = () => show('home'); $('closeSettings').onclick = () => show('home');
   $('gear').onclick = () => show('settings');
   $('chip').onclick = () => show('reply');
-  $('play').onclick = () => { unlockSpeech(); if (speechSynthesis.speaking) stopSpeak(); else if (latest) speak(latest.text); };
-  $('soundBtn').onclick = () => { ls.set(SOUND, soundOn() ? '0' : '1'); if (!soundOn()) stopSpeak(); paintSettings(); };
+  $('play').onclick = () => { if (!player.paused || speechSynthesis.speaking) { stopSpeak(); return; } unlockSpeech(); if (latest) speak(latest.text); };
+  $('soundBtn').onclick = () => { ls.set(SOUND, soundOn() ? '0' : '1'); if (!soundOn()) stopSpeak(); else loadVoice(); paintSettings(); };
   $('buzzBtn').onclick = enableBuzz;
   $('passBtn').onclick = () => { ls.set(PASS, ''); show('setup'); };
   $('setupForm').onsubmit = (e) => { e.preventDefault(); const v = $('pass').value.trim(); if (v) { ls.set(PASS, v); $('pass').value = ''; show('home'); start(); } };
@@ -285,7 +318,7 @@
 
   async function start() {
     if (started) { refresh(); return; }
-    started = true;
+    started = true; if (soundOn()) setTimeout(loadVoice, 1500);
     if ('serviceWorker' in navigator) { try { await navigator.serviceWorker.register('sw.js'); } catch {} }
     await refresh();
     setInterval(() => { if (!document.hidden) refresh(); }, 5000);
