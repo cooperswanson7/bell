@@ -67,6 +67,16 @@
   .pill.talk { color:var(--cream); }
   .pill svg { width:26px; height:26px; }
 
+  .dots { display:flex; gap:12px; height:14px; }
+  .dots i { width:12px; height:12px; border-radius:50%; background:var(--ink); opacity:.25; animation:dot 1.3s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay:.18s; } .dots i:nth-child(3) { animation-delay:.36s; }
+  @keyframes dot { 0%,100% { opacity:.25; transform:translateY(0); } 40% { opacity:1; transform:translateY(-4px); } }
+  [data-phase=listen] .dots i { background:var(--tc); animation-duration:2s; }
+  .stack { display:flex; flex-direction:column; gap:12px; width:100%; max-width:320px; }
+  .pill.wide { flex:none; width:100%; }
+  .bar textarea.t { flex:1; width:auto; height:auto; min-height:52px; max-height:140px; border:2px solid var(--ink); border-radius:26px; background:var(--card); padding:13px 18px; font-size:17px; line-height:1.3; font-family:inherit; resize:none; }
+  #tAnswer:empty::before { content:"What's on your plate?"; color:var(--muted); }
+  #tAnswer:empty { font-size:clamp(28px,5dvh,40px); }
   .chip { margin:12px 0 0; min-height:56px; border:0; border-radius:20px; background:var(--ink); color:var(--cream); display:flex; align-items:center; justify-content:space-between; padding:0 18px; font-size:16px; font-weight:700; width:100%; flex:none; }
   .chip[hidden] { display:none; }
 
@@ -124,8 +134,8 @@
       <p class="sub">Tap Talk and say it</p>
     </div>
     <div class="dock">
-      <button class="pill talk" id="orb" aria-label="Tap to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Talk</button>
       <button class="pill" id="goPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</button>
+      <button class="pill talk" id="orb" aria-label="Tap to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Talk</button>
       <button class="pill" id="goType"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>Type</button>
     </div>
   </div></section>
@@ -134,14 +144,11 @@
   <section id="talk" class="screen" data-phase="idle"><div class="col">
     <div class="top"><span class="word">plate</span><span class="spacer48"></span></div>
     <div class="center">
-      <h1 id="talkHead">I'm listening.</h1>
-      <button class="orb" id="talkOrb" aria-label="Tap to send">
-        <svg class="ico-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>
-        <svg class="ico-dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2" opacity=".7"/><circle cx="19" cy="12" r="2" opacity=".4"/></svg>
-      </button>
-      <p class="sub" id="talkSub">Tap again to send</p>
+      <h1 id="talkHead"></h1>
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p class="sub" id="talkSub"></p>
     </div>
-    <div class="dock" style="justify-content:center"><button class="lnk" id="cancelTalk">Cancel</button></div>
+    <div class="dock"><button class="pill" id="cancelTalk">Cancel</button><button class="pill talk" id="talkOrb"></button></div>
   </div></section>
 
   <!-- REPLY -->
@@ -161,18 +168,25 @@
   <section id="type" class="screen"><div class="col">
     <div class="top"><button class="ib" id="closeType" aria-label="Back to home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="ttl">New message</span><span class="spacer48"></span></div>
     <div class="body"><div class="in"><div class="said" id="tSaid"></div><p class="big" id="tAnswer"></p></div></div>
-    <textarea class="t" id="text" placeholder="Type it here" aria-label="Message"></textarea>
-    <div class="sendrow"><span class="hint" id="typeHint">Return sends</span><button class="ib fill" id="sendText" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
+    <div class="bar"><textarea class="t" id="text" rows="1" placeholder="Type a message" aria-label="Message"></textarea><button class="ib fill" id="sendText" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
+    <span id="typeHint" hidden></span>
   </div></section>
 
   <!-- PHOTO -->
   <section id="photo" class="screen"><div class="col">
     <div class="top"><button class="ib" id="closePhoto" aria-label="Back to home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="ttl">Photo</span><span class="spacer48"></span></div>
-    <button class="picker" id="picker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Take or choose a photo<small id="pickHint">On a Mac you can also paste or drop a screenshot</small></button>
+    <div class="center" id="picker">
+      <h1>Add a photo</h1>
+      <div class="stack">
+        <button class="pill wide talk" id="pickCamera">Take a photo</button>
+        <button class="pill wide" id="pickLib">Choose a photo</button>
+      </div>
+      <p class="sub" id="pickHint">On a Mac you can also paste or drop a screenshot</p>
+    </div>
     <div class="preview" id="preview" style="display:none" role="img" aria-label="Your photo"></div>
     <input class="noteInput" id="photoNote" placeholder="What is this about? (optional)" aria-label="Note about the photo" style="display:none">
     <div class="sendrow"><button class="lnk" id="changePhoto" style="visibility:hidden">Change photo</button><button class="ib fill" id="sendPhoto" aria-label="Send photo" disabled style="opacity:.4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
-    <input type="file" id="file" accept="image/*" hidden>
+    <input type="file" id="file" accept="image/*" hidden><input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
   </div></section>
 
   <!-- SETTINGS -->

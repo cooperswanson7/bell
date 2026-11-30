@@ -90,6 +90,14 @@
   }
 
   // ---------- screens: paint ----------
+  function fit(el) {
+    el.style.fontSize = '';
+    requestAnimationFrame(() => {
+      const box = el.closest('.body'); if (!box) return;
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (box.scrollHeight > box.clientHeight + 1 && size > 15) { size -= 1; el.style.fontSize = size + 'px'; }
+    });
+  }
   function paintHome() {
     $('chip').hidden = !(latest && latest.id > seen());
     const sub = document.querySelector('#home .sub'); if (sub) sub.textContent = isTouch() ? 'Tap Talk and say it' : 'Tap Talk, then Return to send';
@@ -98,18 +106,18 @@
     $('said').textContent = heard ? 'You said: ' + heard : '';
     const t = latest ? latest.text : 'Nothing yet. Tap the mic and say something.';
     const a = $('answer'); a.textContent = t; a.classList.toggle('long', t.length > 150);
-    $('answer').parentElement.parentElement.scrollTop = 0;
+    $('answer').parentElement.parentElement.scrollTop = 0; fit($('answer'));
     markSeen();
   }
   let tView = { said: '', answer: '' };
   function paintType() {
     $('tSaid').textContent = tView.said; const a = $('tAnswer'); a.textContent = tView.answer; a.classList.toggle('long', tView.answer.length > 150);
-    $('tAnswer').parentElement.parentElement.scrollTop = 0;
+    $('tAnswer').parentElement.parentElement.scrollTop = 0; fit($('tAnswer'));
   }
   function openType(withLatest) {
     tView = { said: '', answer: withLatest && latest ? latest.text : '' };
     if (withLatest && latest) markSeen();
-    $('text').value = ''; show('type'); paintType();
+    $('text').value = ''; $('text').style.height = ''; show('type'); paintType();
   }
   function paintSettings() {
     $('soundBtn').textContent = soundOn() ? 'On' : 'Off'; $('soundBtn').setAttribute('aria-pressed', soundOn());
@@ -117,14 +125,18 @@
     $('buzzBtn').textContent = on ? 'On' : 'Turn on';
     $('voiceState').textContent = tts ? 'George ready' : ttsFail ? 'Basic voice' : ttsLoading ? 'Loading ' + ttsPct + '%' : 'Not loaded';
   }
+  const SVG_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+  const SVG_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   function setTalk(phase) {
     const t = $('talk'); t.dataset.phase = phase;
-    $('talkHead').textContent = phase === 'listen' ? "I'm listening." : phase === 'speak' ? '' : 'One sec.';
-    $('talkSub').textContent = phase === 'listen' ? (isTouch() ? 'Tap again to send' : 'Return to send') : phase === 'speak' ? 'Tap to talk back' : 'Plate is on it';
-    $('talkOrb').setAttribute('aria-label', phase === 'listen' ? 'Tap to send' : phase === 'speak' ? 'Talk back' : 'Working');
+    $('talkHead').textContent = phase === 'listen' ? "I'm listening" : phase === 'think' ? 'One sec' : '';
+    $('talkSub').textContent = phase === 'listen' ? (isTouch() ? 'Tap Send when you are done' : 'Press Return to send') : '';
+    $('talkOrb').innerHTML = phase === 'speak' ? SVG_MIC + 'Talk back' : SVG_SEND + 'Send';
+    $('talkOrb').setAttribute('aria-label', phase === 'speak' ? 'Talk back' : 'Send');
     $('cancelTalk').textContent = phase === 'speak' ? 'Done' : 'Cancel';
-    $('cancelTalk').style.visibility = phase === 'think' ? 'hidden' : 'visible';
+    $('cancelTalk').style.visibility = $('talkOrb').style.visibility = phase === 'think' ? 'hidden' : 'visible';
   }
+
 
   // ---------- messages ----------
   function draw(msgs, mode) {
@@ -159,7 +171,7 @@
   async function submit(body, from) {
     if (busy) return;
     busy = true; origin = from; unlockSpeech(); stopSpeak();
-    if (from === 'type') { tView = { said: 'Plate is on it...', answer: body.text }; paintType(); $('text').value = ''; }
+    if (from === 'type') { tView = { said: 'Plate is on it...', answer: body.text }; paintType(); $('text').value = ''; $('text').style.height = ''; }
     else { setTalk('think'); show('talk'); }
     try {
       const r = await api('/message', { method: 'POST', body: JSON.stringify(body) });
@@ -180,6 +192,7 @@
     if (e.key === 'Enter' && !e.shiftKey && !isTouch()) { e.preventDefault(); sendTyped(); }
     else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendTyped(); }
   });
+  $('text').addEventListener('input', () => { const t = $('text'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; });
   $('typeHint').textContent = isTouch() ? '' : 'Return sends. Shift + Return for a new line.';
 
   // ---------- photo ----------
@@ -221,7 +234,8 @@
       if (!isTouch()) $('photoNote').focus();
     } catch (e) { clearPhoto(); toast(e.message || 'Could not use that photo.'); }
   }
-  $('picker').onclick = () => $('file').click();
+  $('pickLib').onclick = () => $('file').click(); $('pickCamera').onclick = () => $('fileCam').click(); if (!isTouch()) $('pickCamera').style.display = 'none';
+  $('fileCam').onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) openPhoto(f); e.target.value = ''; };
   $('changePhoto').onclick = () => $('file').click();
   $('file').onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) openPhoto(f); };
   $('sendPhoto').onclick = () => { if (photoData) submit({ text: $('photoNote').value.trim(), image: photoData }, 'photo'); };
