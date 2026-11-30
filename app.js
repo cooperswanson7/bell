@@ -49,16 +49,18 @@
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   const unlockSpeech = () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {} };
   const stopSpeak = () => { try { speechSynthesis.cancel(); } catch {} };
-  function speak(t) {
-    if (!('speechSynthesis' in window) || !t) return;
+  function speak(t, onend) {
+    if (!('speechSynthesis' in window) || !t) { if (onend) onend(); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t); if (voice) u.voice = voice; u.rate = 1.02;
+    if (onend) { u.onend = onend; u.onerror = onend; }
     speechSynthesis.speak(u);
   }
 
   // ---------- screens: paint ----------
   function paintHome() {
     $('chip').hidden = !(latest && latest.id > seen());
+    const sub = document.querySelector('#home .sub'); if (sub) sub.textContent = isTouch() ? 'Tap Talk and say it' : 'Tap Talk, then Return to send';
   }
   function paintReply() {
     $('said').textContent = heard ? 'You said: ' + heard : '';
@@ -67,6 +69,16 @@
     $('answer').parentElement.parentElement.scrollTop = 0;
     markSeen();
   }
+  let tView = { said: '', answer: '' };
+  function paintType() {
+    $('tSaid').textContent = tView.said; const a = $('tAnswer'); a.textContent = tView.answer; a.classList.toggle('long', tView.answer.length > 150);
+    $('tAnswer').parentElement.parentElement.scrollTop = 0;
+  }
+  function openType(withLatest) {
+    tView = { said: '', answer: withLatest && latest ? latest.text : '' };
+    if (withLatest && latest) markSeen();
+    $('text').value = ''; show('type'); paintType();
+  }
   function paintSettings() {
     $('soundBtn').textContent = soundOn() ? 'On' : 'Off'; $('soundBtn').setAttribute('aria-pressed', soundOn());
     const on = 'Notification' in window && Notification.permission === 'granted';
@@ -74,14 +86,15 @@
   }
   function setTalk(phase) {
     const t = $('talk'); t.dataset.phase = phase;
-    $('talkHead').textContent = phase === 'listen' ? "I'm listening." : 'One sec.';
-    $('talkSub').textContent = phase === 'listen' ? 'Tap again to send' : 'Plate is on it';
-    $('talkOrb').setAttribute('aria-label', phase === 'listen' ? 'Tap to send' : 'Working');
-    $('cancelTalk').style.visibility = phase === 'listen' ? 'visible' : 'hidden';
+    $('talkHead').textContent = phase === 'listen' ? "I'm listening." : phase === 'speak' ? '' : 'One sec.';
+    $('talkSub').textContent = phase === 'listen' ? (isTouch() ? 'Tap again to send' : 'Return to send') : phase === 'speak' ? 'Tap to talk back' : 'Plate is on it';
+    $('talkOrb').setAttribute('aria-label', phase === 'listen' ? 'Tap to send' : phase === 'speak' ? 'Talk back' : 'Working');
+    $('cancelTalk').textContent = phase === 'speak' ? 'Done' : 'Cancel';
+    $('cancelTalk').style.visibility = phase === 'think' ? 'hidden' : 'visible';
   }
 
   // ---------- messages ----------
-  function draw(msgs, mine) {
+  function draw(msgs, mode) {
     let got = false;
     for (const m of msgs || []) {
       if (m.id <= last) continue;
@@ -90,7 +103,12 @@
       latest = { id: m.id, text: m.text }; got = true;
     }
     if (!got) return;
-    if (mine) { show('reply'); if (soundOn()) speak(latest.text); }
+    if (mode === 'voice') {
+      if (soundOn()) { setTalk('speak'); show('talk'); speak(latest.text, () => { if (screen === 'talk' && !rec && !busy) show('home'); }); markSeen(); }
+      else show('reply');
+    }
+    else if (mode === 'type') { tView.answer = latest.text; if (screen === 'type') { tView.said = ''; paintType(); markSeen(); } else if (screen !== 'home') show('reply'); }
+    else if (mode === 'photo') show('reply');
     else if (screen === 'reply') paintReply();
     else if (screen === 'home') paintHome();
   }
@@ -99,7 +117,7 @@
     try {
       const msgs = (await api('/messages?after=' + last)).messages;
       const firstRun = last === 0 && !ls.get(SEEN);
-      draw(msgs, false);
+      draw(msgs, '');
       if (firstRun && latest) ls.set(SEEN, String(latest.id));
       if (screen === 'home') paintHome();
     } catch { /* offline: stay quiet */ }
@@ -108,15 +126,16 @@
   async function submit(body, from) {
     if (busy) return;
     busy = true; origin = from; unlockSpeech(); stopSpeak();
-    setTalk('think'); show('talk');
+    if (from === 'type') { tView = { said: 'Plate is on it...', answer: body.text }; paintType(); $('text').value = ''; }
+    else { setTalk('think'); show('talk'); }
     try {
       const r = await api('/message', { method: 'POST', body: JSON.stringify(body) });
-      busy = false; draw(r.messages, true);
-      if (screen === 'talk') show('home');
-      if (from === 'type') $('text').value = '';
+      busy = false; draw(r.messages, from === 'type' ? 'type' : 'photo');
       if (from === 'photo') clearPhoto();
+      if (from === 'type' && screen === 'type') $('text').focus();
     } catch (err) {
-      busy = false; if (screen !== 'setup') show(from);
+      busy = false; if (from === 'type') { $('text').value = body.text; tView = { said: '', answer: '' }; paintType(); }
+      else if (screen !== 'setup') show(from);
       toast(err.status === 400 ? 'That one did not go through. Try again.' : 'Did not send. Check your connection and try again.');
     }
   }
@@ -218,14 +237,14 @@
         if (r.status === 503) { busy = false; show(origin); toast('Voice is not set up on the server yet.'); return; }
         if (r.status === 422) { busy = false; show(origin); toast('I heard nothing. Try again.'); return; }
         if (!r.ok) { busy = false; show(origin); toast('Voice failed (' + r.status + '). Try again or type it.'); return; }
-        const j = await r.json(); busy = false; draw(j.messages, true);
-        if (screen === 'talk') show('home');
+        const j = await r.json(); busy = false; draw(j.messages, 'voice');
+        if (screen === 'talk' && $('talk').dataset.phase === 'think') show('home');
       } catch { busy = false; show(origin); toast('Voice failed. Check your connection.'); }
     };
     rec.start(); setTalk('listen'); show('talk');
     recTimer = setTimeout(() => { if (rec) rec.stop(); }, 240000);
   }
-  $('cancelTalk').onclick = () => { if (rec) { cancelled = true; clearTimeout(recTimer); rec.stop(); } else show(origin); };
+  $('cancelTalk').onclick = () => { if (rec) { cancelled = true; clearTimeout(recTimer); rec.stop(); } else { stopSpeak(); show('home'); } };
 
   // ---------- buzz ----------
   const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
@@ -243,9 +262,9 @@
   }
 
   // ---------- wiring ----------
-  $('orb').onclick = toggleTalk; $('talkOrb').onclick = () => { if (rec) toggleTalk(); };
+  $('orb').onclick = toggleTalk; $('talkOrb').onclick = () => { if (rec) toggleTalk(); else if ($('talk').dataset.phase === 'speak') { stopSpeak(); toggleTalk(); } };
   $('rMic').onclick = toggleTalk;
-  $('goType').onclick = () => show('type'); $('rType').onclick = () => show('type');
+  $('goType').onclick = () => openType(!!(latest && latest.id > seen())); $('rType').onclick = () => openType(true);
   $('goPhoto').onclick = () => { clearPhoto(); show('photo'); }; $('rPhoto').onclick = () => { clearPhoto(); show('photo'); };
   $('closeReply').onclick = () => { stopSpeak(); show('home'); };
   $('closeType').onclick = () => show('home'); $('closePhoto').onclick = () => show('home'); $('closeSettings').onclick = () => show('home');
@@ -257,7 +276,10 @@
   $('passBtn').onclick = () => { ls.set(PASS, ''); show('setup'); };
   $('setupForm').onsubmit = (e) => { e.preventDefault(); const v = $('pass').value.trim(); if (v) { ls.set(PASS, v); $('pass').value = ''; show('home'); start(); } };
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !rec && screen === 'talk') { stopSpeak(); show('home'); }
     if (e.key === 'Escape' && ['reply', 'type', 'photo', 'settings'].includes(screen)) { stopSpeak(); show('home'); }
+    if (rec && e.key === 'Enter') { e.preventDefault(); toggleTalk(); return; }
+    if (rec && e.key === 'Escape') { cancelled = true; clearTimeout(recTimer); rec.stop(); return; }
     if (e.key === ' ' && screen === 'home' && !e.target.closest('button,input,textarea')) { e.preventDefault(); toggleTalk(); }
   });
 

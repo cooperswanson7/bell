@@ -56,11 +56,15 @@
   @keyframes pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(.96); opacity:.75; } }
   .ico-mic, .ico-stop, .ico-dots { display:none; }
   [data-phase=idle] .ico-mic, #home .ico-mic { display:block; }
-  [data-phase=listen] .ico-stop { display:block; }
+  [data-phase=listen] .ico-stop, [data-phase=speak] .ico-stop { display:block; }
+  [data-phase=speak] .orb { animation:breathe 2.4s ease-in-out infinite; }
   [data-phase=think] .ico-dots { display:block; }
 
   .dock { display:flex; gap:12px; padding:6px 0 22px; flex:none; }
-  .pill { flex:1; min-height:60px; border:2px solid var(--ink); border-radius:30px; background:none; display:flex; align-items:center; justify-content:center; gap:10px; font-size:17px; font-weight:700; }
+  .pill { flex:1; min-width:0; min-height:60px; border:2px solid var(--ink); border-radius:30px; background:none; display:flex; align-items:center; justify-content:center; gap:10px; font-size:17px; font-weight:700; }
+  .pill.talk { background:var(--ink); color:var(--cream); }
+  .pill { font-family:inherit; color:var(--ink); }
+  .pill.talk { color:var(--cream); }
   .pill svg { width:26px; height:26px; }
 
   .chip { margin:12px 0 0; min-height:56px; border:0; border-radius:20px; background:var(--ink); color:var(--cream); display:flex; align-items:center; justify-content:space-between; padding:0 18px; font-size:16px; font-weight:700; width:100%; flex:none; }
@@ -76,7 +80,7 @@
   .bar { display:flex; gap:10px; align-items:center; padding:12px 0 18px; border-top:2px solid var(--ink); flex:none; }
   .field { flex:1; min-height:52px; border:2px solid var(--ink); border-radius:26px; background:var(--card); display:flex; align-items:center; padding:0 18px; font-size:17px; color:var(--muted); text-align:left; min-width:0; }
 
-  textarea.t { flex:1; min-height:0; width:100%; resize:none; border:0; background:transparent; font-family:var(--head); font-weight:500; font-size:clamp(24px,4dvh,34px); line-height:1.25; padding:6px 0; margin:0; }
+  textarea.t { flex:none; height:clamp(70px,13dvh,120px); width:100%; resize:none; border:0; background:transparent; font-family:var(--head); font-weight:500; font-size:22px; line-height:1.3; padding:8px 0; margin:0; }
   textarea.t::placeholder { color:#9A9186; }
   textarea.t:focus-visible { outline:none; }
   .sendrow { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0 18px; border-top:2px solid var(--ink); flex:none; }
@@ -117,10 +121,10 @@
     <button class="chip" id="chip" hidden><span>Plate sent you something</span><span>Open</span></button>
     <div class="center">
       <h1>Say anything.<br>I'll sort it.</h1>
-      <button class="orb" id="orb" aria-label="Tap to talk"><svg class="ico-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <p class="sub">Tap the plate and talk</p>
+      <p class="sub">Tap Talk and say it</p>
     </div>
     <div class="dock">
+      <button class="pill talk" id="orb" aria-label="Tap to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Talk</button>
       <button class="pill" id="goPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</button>
       <button class="pill" id="goType"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>Type</button>
     </div>
@@ -156,7 +160,8 @@
   <!-- TYPE -->
   <section id="type" class="screen"><div class="col">
     <div class="top"><button class="ib" id="closeType" aria-label="Back to home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="ttl">New message</span><span class="spacer48"></span></div>
-    <textarea class="t" id="text" placeholder="Type it. I'll answer on the whole screen." aria-label="Message"></textarea>
+    <div class="body"><div class="in"><div class="said" id="tSaid"></div><p class="big" id="tAnswer"></p></div></div>
+    <textarea class="t" id="text" placeholder="Type it here" aria-label="Message"></textarea>
     <div class="sendrow"><span class="hint" id="typeHint">Return sends</span><button class="ib fill" id="sendText" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
   </div></section>
 
