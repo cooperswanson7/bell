@@ -67,8 +67,30 @@
   }
   const unlockSpeech = () => { try { player.src = SILENT; player.play().catch(() => {}); } catch {} try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {} };
   const stopSpeak = () => { speakToken++; try { player.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} };
+  let eleven = 'unknown'; // unknown | on | off  (ElevenLabs George through the server)
+  async function probeEleven() {
+    try {
+      const r = await fetch(cfg.api + '/speak', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + ls.get(PASS) }, body: JSON.stringify({ text: ' ' }) });
+      eleven = r.status === 503 ? 'off' : r.status === 400 ? 'on' : 'unknown';
+    } catch { eleven = 'unknown'; }
+    if (eleven === 'off' && soundOn()) loadVoice();
+    if (screen === 'settings') paintSettings();
+  }
   async function speak(t, onend) {
     if (!t) { if (onend) onend(); return; }
+    if (eleven !== 'off') {
+      const my = ++speakToken;
+      try {
+        const r = await fetch(cfg.api + '/speak', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + ls.get(PASS) }, body: JSON.stringify({ text: t }) });
+        if (r.status === 503) { eleven = 'off'; if (soundOn()) loadVoice(); throw new Error('off'); }
+        if (!r.ok) throw new Error('speak ' + r.status);
+        const blob = await r.blob(); if (my !== speakToken) return;
+        eleven = 'on';
+        const url = URL.createObjectURL(blob);
+        player.onended = () => { URL.revokeObjectURL(url); if (my === speakToken && onend) onend(); };
+        player.onerror = player.onended; player.src = url; await player.play(); return;
+      } catch { if (my !== speakToken) return; }
+    }
     if (tts) {
       const my = ++speakToken;
       try {
@@ -123,7 +145,7 @@
     $('soundBtn').textContent = soundOn() ? 'On' : 'Off'; $('soundBtn').setAttribute('aria-pressed', soundOn());
     const on = 'Notification' in window && Notification.permission === 'granted';
     $('buzzBtn').textContent = on ? 'On' : 'Turn on';
-    $('voiceState').textContent = tts ? 'George ready' : ttsFail ? 'Basic voice' : ttsLoading ? 'Loading ' + ttsPct + '%' : 'Not loaded';
+    $('voiceState').textContent = eleven === 'on' ? 'George (ElevenLabs)' : tts ? 'George ready' : ttsFail ? 'Basic voice' : ttsLoading ? 'Loading ' + ttsPct + '%' : 'Not loaded';
   }
   const SVG_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
   const SVG_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -332,7 +354,7 @@
 
   async function start() {
     if (started) { refresh(); return; }
-    started = true; if (soundOn()) setTimeout(loadVoice, 1500);
+    started = true; setTimeout(probeEleven, 1200);
     if ('serviceWorker' in navigator) { try { await navigator.serviceWorker.register('sw.js'); } catch {} }
     await refresh();
     setInterval(() => { if (!document.hidden) refresh(); }, 5000);
