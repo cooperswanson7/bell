@@ -15,7 +15,7 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   const title = data.title || 'Farm', body = data.body || '';
   event.waitUntil(Promise.all([
-    self.registration.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png' }),
+    self.registration.showNotification(title, { body, icon: 'church-192.png', badge: 'church-192.png' }),
     remember({ title, body, at: Date.now() }).then(() => self.clients.matchAll({ type: 'window' })).then((l) => l.forEach((c) => c.postMessage('new'))),
   ]));
 });
