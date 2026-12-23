@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Farm">
+<meta name="theme-color" content="#f6f4ec">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Farm</title>
+<style>
+  :root { --chalk:#f6f4ec; --panel:#fbfaf5; --ink:#26332a; --soft:#6b7a6e; --line:#dfe3d6; --field:#4f7a4a; }
+  @media (prefers-color-scheme: dark) { :root { --chalk:#1b2a1f; --panel:#22342a; --ink:#e8eadb; --soft:#9fb09f; --line:#35493a; --field:#7fae76; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--chalk); color:var(--ink); font:17px/1.45 -apple-system,system-ui,sans-serif;
+    padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom); }
+  main { max-width:560px; margin:0 auto; padding:24px 0 40px; }
+  h1 { font:700 30px/1.1 ui-serif,Georgia,serif; margin:0 0 20px; }
+  p { margin:0 0 14px; } .soft { color:var(--soft); font-size:15px; }
+  input, button { font:inherit; width:100%; min-height:54px; border-radius:14px; margin-bottom:12px; }
+  input { border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:0 16px; }
+  button { border:0; background:var(--field); color:#fff; font-weight:700; cursor:pointer; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin-bottom:10px; }
+  li b { display:block; } li span { color:var(--soft); font-size:13px; }
+  [hidden] { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Farm</h1>
+  <section id="install" hidden>
+    <p><b>Put the Farm on your Home Screen first.</b></p>
+    <p>1. Tap the Share button in Safari.<br>2. Tap Add to Home Screen, then Add.<br>3. Open Farm from your Home Screen.</p>
+  </section>
+  <form id="setup" hidden>
+    <p>Type your Plate passphrase once, then allow notifications.</p>
+    <input id="pass" type="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase">
+    <button type="submit">Turn on buzzes</button>
+    <p class="soft" id="msg" role="status"></p>
+  </form>
+  <section id="home" hidden>
+    <p class="soft">Buzzes are on for this device.</p>
+    <ul id="list"></ul>
+    <p class="soft" id="none">Nothing yet.</p>
+  </section>
+</main>
+<script src="../config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
