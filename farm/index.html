@@ -20,8 +20,7 @@
   main { max-width:560px; margin:0 auto; padding:24px 0 40px; }
   h1 { font:700 30px/1.1 ui-serif,Georgia,serif; margin:0 0 20px; }
   p { margin:0 0 14px; } .soft { color:var(--soft); font-size:15px; }
-  input, button { font:inherit; width:100%; min-height:54px; border-radius:14px; margin-bottom:12px; }
-  input { border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:0 16px; }
+  button { font:inherit; width:100%; min-height:54px; border-radius:14px; margin-bottom:12px; }
   button { border:0; background:var(--field); color:#fff; font-weight:700; cursor:pointer; }
   ul { list-style:none; padding:0; margin:0; }
   li { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin-bottom:10px; }
@@ -36,19 +35,18 @@
     <p><b>Put the Farm on your Home Screen first.</b></p>
     <p>1. Tap the Share button in Safari.<br>2. Tap Add to Home Screen, then Add.<br>3. Open Farm from your Home Screen.</p>
   </section>
-  <form id="setup" hidden>
-    <p>Type your Plate passphrase once, then allow notifications.</p>
-    <input id="pass" type="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase">
-    <button type="submit">Turn on buzzes</button>
+  <section id="setup" hidden>
+    <p>Tap the button, then tap Allow.</p>
+    <button type="button" id="on">Turn on buzzes</button>
     <p class="soft" id="msg" role="status"></p>
-  </form>
+  </section>
   <section id="home" hidden>
-    <p class="soft">Buzzes are on for this device.</p>
+    <p class="soft">This phone is signed up. Buzzes start once it is approved. Device <b id="tag"></b>.</p>
     <ul id="list"></ul>
     <p class="soft" id="none">Nothing yet.</p>
   </section>
 </main>
 <script src="../config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

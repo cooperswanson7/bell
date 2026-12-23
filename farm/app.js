@@ -20,28 +20,28 @@
     }));
   }
 
-  async function subscribe(pass) {
+  // No passphrase. Signing up only puts this device on a waiting list; nothing is sent to it until it is approved.
+  async function join() {
     if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications were not allowed. Turn them on for Farm in Settings.');
     await navigator.serviceWorker.register('sw.js');
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(cfg.vapidPublicKey) }));
-    const r = await fetch(cfg.api + '/subscribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pass }, body: JSON.stringify({ subscription: sub.toJSON() }) });
-    if (r.status === 403) throw new Error('That passphrase did not work.');
-    if (!r.ok) throw new Error('Could not turn it on. Try again in a minute.');
+    const r = await fetch(cfg.api.replace(/\/bell$/, '/farm-join'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON() }) });
+    if (!r.ok) throw new Error('Could not sign this phone up. Try again in a minute.');
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint)));
+    localStorage.setItem('farm-tag', [...hash.slice(0, 2)].map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase());
   }
 
-  $('setup').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  function home() { $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); }
+
+  $('on').addEventListener('click', () => {
     $('msg').textContent = 'Turning on...';
-    try {
-      await subscribe($('pass').value.trim());
-      localStorage.setItem('farm-on', '1');
-      show('home'); paint();
-    } catch (err) { $('msg').textContent = err.message; }
+    join().then(home, (err) => { $('msg').textContent = err.message || 'Could not turn it on. Try again.'; });
   });
 
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', paint);
   if (iPhone && !installed()) show('install');
   else if (!('serviceWorker' in navigator) || !('Notification' in window)) { show('setup'); $('msg').textContent = 'This browser cannot buzz. Update the phone or use Safari.'; }
-  else if (localStorage.getItem('farm-on') && Notification.permission === 'granted') { show('home'); paint(); navigator.serviceWorker.addEventListener('message', paint); }
+  else if (localStorage.getItem('farm-tag') && Notification.permission === 'granted') home();
   else show('setup');
 })();
