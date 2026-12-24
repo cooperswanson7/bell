@@ -1,4 +1,5 @@
 (() => {
+  const VERSION = '5';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -58,7 +59,21 @@
     } catch { $('reply').textContent = 'That did not go through. Your words are still in the box.'; }
   });
 
-  function home() { $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); box().catch(() => {}); }
+  function home() {
+    $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); box().catch(() => {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // picks up a new one; the sign-up stays
+  }
+
+  // A Home Screen app is resumed, not reloaded, so it can show an old page for days. Check each time it comes back.
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    try {
+      const page = await (await fetch('index.html', { cache: 'no-store' })).text();
+      const now = (/app\.js\?v=(\d+)/.exec(page) || [])[1];
+      if (now && now !== VERSION && !$('line').value) { location.reload(); return; }
+    } catch { return; }
+    if (!$('home').hidden) { paint(); box().catch(() => {}); }
+  });
 
   $('on').addEventListener('click', () => {
     $('msg').textContent = 'Turning on...';
