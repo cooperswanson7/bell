@@ -78,10 +78,10 @@
     if (!text || sending) return;
     sending = true; $('line').value = ''; $('reply').textContent = ''; chat(text);
     try {
-      const r = await talk({ text: plain(text), turns: turns.slice(-8).map(({ me, bernard }) => ({ me, bernard })) });
+      const r = await talk({ text: plain(text), turns: turns.slice(-8).map(({ me, bernard, words, did }) => ({ me, bernard: words ?? bernard, did })) });
       if (!r.reply) throw new Error(r.error);
       if (r.private) $('reply').textContent = r.reply;
-      else { turns = [...turns, { me: text, bernard: r.reply, note: r.note || '' }].slice(-MOST); keep(); }
+      else { turns = [...turns, { me: text, bernard: r.reply, words: r.words, did: r.did, note: r.note || '' }].slice(-MOST); keep(); }
     } catch {
       $('reply').textContent = 'That did not go through. Your words are back in the box.';
       $('line').value = $('line').value ? `${text} ${$('line').value}` : text;
