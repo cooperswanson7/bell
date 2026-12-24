@@ -32,7 +32,33 @@
     localStorage.setItem('farm-tag', [...hash.slice(0, 2)].map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase());
   }
 
-  function home() { $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); }
+  // The box. Its key is made from this device's push address, which only this device and the sender know,
+  // so a device approved for buzzes can be approved for the box without typing anything.
+  let key = '';
+  const talk = async (body) => (await fetch(cfg.api.replace(/\/bell$/, '/farm-box'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-farm-key': key }, body: JSON.stringify(body) })).json();
+  async function box() {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    if (!sub) return;
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint)));
+    key = [...hash].map((n) => n.toString(16).padStart(2, '0')).join('');
+    const me = await talk({ hello: true });
+    $('box').hidden = !me.approved;
+    $('practice').hidden = me.live !== false;
+  }
+  $('box').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const text = $('line').value.trim();
+    if (!text) return;
+    $('reply').textContent = 'Sending...';
+    try {
+      const r = await talk({ text });
+      if (!r.reply) throw new Error(r.error);
+      $('reply').textContent = r.reply; $('line').value = '';
+    } catch { $('reply').textContent = 'That did not go through. Your words are still in the box.'; }
+  });
+
+  function home() { $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); box().catch(() => {}); }
 
   $('on').addEventListener('click', () => {
     $('msg').textContent = 'Turning on...';
