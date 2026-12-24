@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '6';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '7';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -49,20 +49,48 @@
   }
   // How people type: "for tmrw" means due tomorrow. Only touches add and remind lines.
   const plain = (t) => (/^(add|remind|todo|task)/i.test(t) ? t.replace(/\b(tmrw|tmr|tmw|2moro|2morrow)\b/gi, 'tomorrow').replace(/\s+for\s+(today|tonight|tomorrow)$/i, ' $1') : t);
+  // The conversation lives on this device only. The last turns go along with each line so "move it to Monday" makes
+  // sense. It clears itself after six quiet hours. A line Bernard refuses as private is never kept.
+  const KEPT = 'farm-talk', QUIET = 6 * 3600000, MOST = 30;
+  let turns = [], sending = false;
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEPT) || '{}');
+    if (Array.isArray(kept.turns) && Date.now() - kept.at < QUIET) turns = kept.turns;
+  } catch { /* a broken copy is the same as none */ }
+  const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify({ at: Date.now(), turns })); } catch { /* full or blocked: it lasts until the app closes */ } };
+  const bubble = (who, text, note) => {
+    const p = document.createElement('p');
+    p.className = who; p.textContent = text;
+    if (note) { const s = document.createElement('span'); s.className = 'note'; s.textContent = note; p.append(s); }
+    return p;
+  };
+  function chat(waiting) {
+    const rows = turns.flatMap((t) => [bubble('me', t.me), bubble('bernard', t.bernard, t.note)]);
+    if (waiting) rows.push(bubble('me', waiting), bubble('bernard', '...'));
+    $('talk').replaceChildren(...rows);
+    $('talk').hidden = !rows.length; $('fresh').hidden = !turns.length || !!waiting;
+    $('talk').scrollTop = $('talk').scrollHeight;
+  }
+  $('fresh').addEventListener('click', () => { turns = []; localStorage.removeItem(KEPT); $('reply').textContent = ''; chat(); $('line').focus(); });
   $('box').addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = $('line').value.trim();
-    if (!text) return;
-    $('reply').textContent = 'Sending...';
+    if (!text || sending) return;
+    sending = true; $('line').value = ''; $('reply').textContent = ''; chat(text);
     try {
-      const r = await talk({ text: plain(text) });
+      const r = await talk({ text: plain(text), turns: turns.slice(-8).map(({ me, bernard }) => ({ me, bernard })) });
       if (!r.reply) throw new Error(r.error);
-      $('reply').textContent = r.reply; $('line').value = '';
-    } catch { $('reply').textContent = 'That did not go through. Your words are still in the box.'; }
+      if (r.private) $('reply').textContent = r.reply;
+      else { turns = [...turns, { me: text, bernard: r.reply, note: r.note || '' }].slice(-MOST); keep(); }
+    } catch {
+      $('reply').textContent = 'That did not go through. Your words are back in the box.';
+      $('line').value = $('line').value ? `${text} ${$('line').value}` : text;
+    }
+    sending = false; chat();
   });
 
   function home() {
-    $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); box().catch(() => {});
+    $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); chat(); box().catch(() => {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // picks up a new one; the sign-up stays
   }
 
@@ -72,7 +100,7 @@
     try {
       const page = await (await fetch('index.html', { cache: 'no-store' })).text();
       const now = (/app\.js\?v=(\d+)/.exec(page) || [])[1];
-      if (now && now !== VERSION && !$('line').value) { location.reload(); return; }
+      if (now && now !== VERSION && !$('line').value && !sending) { location.reload(); return; }
     } catch { return; }
     if (!$('home').hidden) { paint(); box().catch(() => {}); }
   });
