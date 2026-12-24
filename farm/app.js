@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '7';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '8';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -52,12 +52,13 @@
   // The conversation lives on this device only. The last turns go along with each line so "move it to Monday" makes
   // sense. It clears itself after six quiet hours. A line Bernard refuses as private is never kept.
   const KEPT = 'farm-talk', QUIET = 6 * 3600000, MOST = 30;
-  let turns = [], sending = false;
+  let turns = [], sending = false, last = 0, lost = {};   // lost: a line that got no answer, and its id
   try {
     const kept = JSON.parse(localStorage.getItem(KEPT) || '{}');
-    if (Array.isArray(kept.turns) && Date.now() - kept.at < QUIET) turns = kept.turns;
+    if (Array.isArray(kept.turns)) { turns = kept.turns; last = kept.at || 0; }
   } catch { /* a broken copy is the same as none */ }
-  const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify({ at: Date.now(), turns })); } catch { /* full or blocked: it lasts until the app closes */ } };
+  const settle = () => { if (Date.now() - last >= QUIET) turns = []; };   // checked often: an installed app stays open for days
+  const keep = () => { last = Date.now(); try { localStorage.setItem(KEPT, JSON.stringify({ at: last, turns })); } catch { /* full or blocked: it lasts until the app closes */ } };
   const bubble = (who, text, note) => {
     const p = document.createElement('p');
     p.className = who; p.textContent = text;
@@ -65,6 +66,7 @@
     return p;
   };
   function chat(waiting) {
+    settle();
     const rows = turns.flatMap((t) => [bubble('me', t.me), bubble('bernard', t.bernard, t.note)]);
     if (waiting) rows.push(bubble('me', waiting), bubble('bernard', '...'));
     $('talk').replaceChildren(...rows);
@@ -76,13 +78,16 @@
     event.preventDefault();
     const text = $('line').value.trim();
     if (!text || sending) return;
+    const line = lost.text === text ? lost.id : crypto.randomUUID();   // the same words sent again are not done twice
     sending = true; $('line').value = ''; $('reply').textContent = ''; chat(text);
     try {
-      const r = await talk({ text: plain(text), turns: turns.slice(-8).map(({ me, bernard, words, did }) => ({ me, bernard: words ?? bernard, did })) });
+      const r = await talk({ text: plain(text), line, turns: turns.slice(-8).map(({ me, bernard, words, did }) => ({ me, bernard: words ?? bernard, did })) });
       if (!r.reply) throw new Error(r.error);
+      lost = {};
       if (r.private) $('reply').textContent = r.reply;
       else { turns = [...turns, { me: text, bernard: r.reply, words: r.words, did: r.did, note: r.note || '' }].slice(-MOST); keep(); }
     } catch {
+      lost = { text, id: line };
       $('reply').textContent = 'That did not go through. Your words are back in the box.';
       $('line').value = $('line').value ? `${text} ${$('line').value}` : text;
     }
@@ -102,7 +107,7 @@
       const now = (/app\.js\?v=(\d+)/.exec(page) || [])[1];
       if (now && now !== VERSION && !$('line').value && !sending) { location.reload(); return; }
     } catch { return; }
-    if (!$('home').hidden) { paint(); box().catch(() => {}); }
+    if (!$('home').hidden) { paint(); if (!sending) chat(); box().catch(() => {}); }
   });
 
   $('on').addEventListener('click', () => {
