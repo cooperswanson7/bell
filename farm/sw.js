@@ -2,6 +2,11 @@
 const KEEP = 20, STORE = 'farm-buzzes', KEY = './buzzes.json';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Always ask the server whether a file changed, so a new version shows up on the next open.
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }));
+});
 
 async function remember(item) {
   const cache = await caches.open(STORE);
