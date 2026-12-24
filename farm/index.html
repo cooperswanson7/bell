@@ -13,8 +13,8 @@
 <link rel="icon" href="church-192.png">
 <title>Farm</title>
 <style>
-  :root { --chalk:#f6f4ec; --panel:#fbfaf5; --ink:#26332a; --soft:#6b7a6e; --line:#dfe3d6; --field:#4f7a4a; }
-  @media (prefers-color-scheme: dark) { :root { --chalk:#1b2a1f; --panel:#22342a; --ink:#e8eadb; --soft:#9fb09f; --line:#35493a; --field:#7fae76; } }
+  :root { --chalk:#f6f4ec; --panel:#fbfaf5; --ink:#26332a; --soft:#6b7a6e; --line:#dfe3d6; --field:#4f7a4a; --on-field:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --chalk:#1b2a1f; --panel:#22342a; --ink:#e8eadb; --soft:#9fb09f; --line:#35493a; --field:#7fae76; --on-field:#14200f; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--chalk); color:var(--ink); font:17px/1.45 -apple-system,system-ui,sans-serif;
     padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom); }
@@ -27,7 +27,14 @@
   li { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin-bottom:10px; }
   li b { display:block; } li span { color:var(--soft); font-size:13px; }
   input { font:inherit; width:100%; min-height:54px; border-radius:14px; border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:0 16px; margin-bottom:10px; }
-  [hidden] { display:none; }
+  #talk { max-height:56vh; overflow-y:auto; -webkit-overflow-scrolling:touch; margin-bottom:12px; }
+  #talk p { width:fit-content; max-width:86%; margin:0 0 8px; padding:10px 14px; border-radius:16px; white-space:pre-line; overflow-wrap:anywhere; }
+  #talk .me { margin-left:auto; background:var(--field); color:var(--on-field); border-bottom-right-radius:5px; }
+  #talk .bernard { background:var(--panel); border:1px solid var(--line); border-bottom-left-radius:5px; }
+  #talk .note { display:block; margin-top:4px; color:var(--soft); font-size:13px; }
+  #fresh { width:auto; min-height:44px; margin:0 0 14px; padding:0; background:none; color:var(--soft); font-weight:400; font-size:15px; text-decoration:underline; }
+  h2 { font-size:15px; color:var(--soft); margin:18px 0 10px; }
+  [hidden] { display:none !important; }
 </style>
 </head>
 <body>
@@ -46,14 +53,17 @@
     <p class="soft">This phone is signed up. Buzzes show up here. Device <b id="tag"></b>.</p>
     <form id="box" hidden autocomplete="off">
       <p class="soft" id="practice" hidden>Practice mode: made-up data only. Nothing reaches your Farm.</p>
+      <div id="talk" role="log" aria-label="Your chat with Bernard" hidden></div>
       <input id="line" maxlength="1000" placeholder="Ask or tell Bernard" aria-label="Ask or tell Bernard" enterkeyhint="send">
-      <p id="reply" role="status"></p>
+      <p class="soft" id="reply" role="status"></p>
+      <button type="button" id="fresh" hidden>Start over</button>
     </form>
+    <h2>Buzzes</h2>
     <ul id="list"></ul>
     <p class="soft" id="none">Nothing yet.</p>
   </section>
 </main>
 <script src="../config.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
