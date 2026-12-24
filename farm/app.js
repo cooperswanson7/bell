@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '5';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '6';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -47,13 +47,15 @@
     $('box').hidden = !me.approved;
     $('practice').hidden = me.live !== false;
   }
+  // How people type: "for tmrw" means due tomorrow. Only touches add and remind lines.
+  const plain = (t) => (/^(add|remind|todo|task)/i.test(t) ? t.replace(/\b(tmrw|tmr|tmw|2moro|2morrow)\b/gi, 'tomorrow').replace(/\s+for\s+(today|tonight|tomorrow)$/i, ' $1') : t);
   $('box').addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = $('line').value.trim();
     if (!text) return;
     $('reply').textContent = 'Sending...';
     try {
-      const r = await talk({ text });
+      const r = await talk({ text: plain(text) });
       if (!r.reply) throw new Error(r.error);
       $('reply').textContent = r.reply; $('line').value = '';
     } catch { $('reply').textContent = 'That did not go through. Your words are still in the box.'; }
