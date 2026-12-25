@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '8';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '10';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -7,18 +7,15 @@
   const installed = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
+  // Buzzes are Bernard talking: they sit in the chat, so "done" or "push it to Monday" answers them.
+  const DAY = 86400000;
+  let buzzes = [];
   async function paint() {
     const cache = await caches.open('farm-buzzes');
     const hit = await cache.match('./buzzes.json');
     const items = hit ? await hit.json() : [];
-    $('none').hidden = items.length > 0;
-    $('list').replaceChildren(...items.map((i) => {
-      const li = document.createElement('li'), t = document.createElement('b'), body = document.createElement('div'), when = document.createElement('span');
-      t.textContent = i.title; body.textContent = i.body;
-      when.textContent = new Date(i.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-      li.append(t, body, when);
-      return li;
-    }));
+    buzzes = items.filter((i) => Date.now() - i.at < DAY).sort((a, b) => a.at - b.at);
+    if (!$('home').hidden && !sending) chat();
   }
 
   // No passphrase. Signing up only puts this device on a waiting list; nothing is sent to it until it is approved.
@@ -46,6 +43,32 @@
     const me = await talk({ hello: true });
     $('box').hidden = !me.approved;
     $('practice').hidden = me.live !== false;
+    if (me.approved) await todos();
+  }
+  // The to-do list, soonest first. The same tasks Bernard works from.
+  const when = (t, today) => {
+    const time = t.time ? new Date(`2000-01-01T${t.time}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    const day = !t.due ? '' : t.due === today ? 'Today' : new Date(`${t.due}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    return [t.due && t.due < today ? `${day}, past due` : day, time].filter(Boolean).join(' at ');
+  };
+  let all = false;
+  async function todos() {
+    const got = await talk({ list: true });
+    if (!Array.isArray(got.tasks)) return;
+    $('todo').hidden = false; $('clear').hidden = got.tasks.length > 0;
+    $('more').hidden = got.tasks.length <= 6 || all;
+    $('tasks').replaceChildren(...got.tasks.slice(0, all ? 100 : 6).map((t) => {
+      const li = document.createElement('li'), words = document.createElement('div'), title = document.createElement('b'), due = document.createElement('span'), done = document.createElement('button');
+      title.textContent = t.title; due.textContent = when(t, got.today);
+      done.type = 'button'; done.textContent = 'Done'; done.setAttribute('aria-label', `Done: ${t.title}`);
+      done.addEventListener('click', async () => {
+        done.disabled = true;
+        try { $('reply').textContent = (await talk({ done: t.id })).reply || ''; await todos(); }
+        catch { done.disabled = false; $('reply').textContent = 'That did not go through.'; }
+      });
+      words.append(title, due); li.append(words, done);
+      return li;
+    }));
   }
   // How people type: "for tmrw" means due tomorrow. Only touches add and remind lines.
   const plain = (t) => (/^(add|remind|todo|task)/i.test(t) ? t.replace(/\b(tmrw|tmr|tmw|2moro|2morrow)\b/gi, 'tomorrow').replace(/\s+for\s+(today|tonight|tomorrow)$/i, ' $1') : t);
@@ -59,20 +82,30 @@
   } catch { /* a broken copy is the same as none */ }
   const settle = () => { if (Date.now() - last >= QUIET) turns = []; };   // checked often: an installed app stays open for days
   const keep = () => { last = Date.now(); try { localStorage.setItem(KEPT, JSON.stringify({ at: last, turns })); } catch { /* full or blocked: it lasts until the app closes */ } };
-  const bubble = (who, text, note) => {
+  const bubble = (who, text, note, link) => {
     const p = document.createElement('p');
     p.className = who; p.textContent = text;
+    if (link && String(link.href).startsWith('https://calendar.google.com/')) {
+      const a = document.createElement('a'); a.href = link.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.label; p.append(a);
+    }
     if (note) { const s = document.createElement('span'); s.className = 'note'; s.textContent = note; p.append(s); }
     return p;
   };
+  const at = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // turns and buzzes in the order they happened; a turn kept from before had no time of its own
+  const thread = () => [...turns.map((t) => ({ at: t.at || last, t })), ...buzzes.map((b) => ({ at: b.at, b }))].sort((a, b) => a.at - b.at);
   function chat(waiting) {
     settle();
-    const rows = turns.flatMap((t) => [bubble('me', t.me), bubble('bernard', t.bernard, t.note)]);
+    const rows = thread().flatMap(({ t, b }) => (b ? [bubble('bernard', b.body, at(b.at))] : [bubble('me', t.me), bubble('bernard', t.bernard, t.note, t.link)]));
     if (waiting) rows.push(bubble('me', waiting), bubble('bernard', '...'));
     $('talk').replaceChildren(...rows);
     $('talk').hidden = !rows.length; $('fresh').hidden = !turns.length || !!waiting;
     $('talk').scrollTop = $('talk').scrollHeight;
   }
+  // What Bernard is told was said: the last turns, with recent buzzes in their place so "that" can mean one.
+  const BUZZED = '(Your phone buzzed them.)';
+  const context = () => thread().filter(({ b }) => !b || Date.now() - b.at < QUIET)
+    .map(({ t, b }) => (b ? { me: BUZZED, bernard: b.body } : { me: t.me, bernard: t.words ?? t.bernard, did: t.did })).slice(-8);
   $('fresh').addEventListener('click', () => { turns = []; localStorage.removeItem(KEPT); $('reply').textContent = ''; chat(); $('line').focus(); });
   $('box').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -81,18 +114,19 @@
     const line = lost.text === text ? lost.id : crypto.randomUUID();   // the same words sent again are not done twice
     sending = true; $('line').value = ''; $('reply').textContent = ''; chat(text);
     try {
-      const r = await talk({ text: plain(text), line, turns: turns.slice(-8).map(({ me, bernard, words, did }) => ({ me, bernard: words ?? bernard, did })) });
+      const r = await talk({ text: plain(text), line, turns: context() });
       if (!r.reply) throw new Error(r.error);
       lost = {};
       if (r.private) $('reply').textContent = r.reply;
-      else { turns = [...turns, { me: text, bernard: r.reply, words: r.words, did: r.did, note: r.note || '' }].slice(-MOST); keep(); }
+      else { turns = [...turns, { at: Date.now(), me: text, bernard: r.reply, words: r.words, did: r.did, note: r.note || '', link: r.link }].slice(-MOST); keep(); }
     } catch {
       lost = { text, id: line };
       $('reply').textContent = 'That did not go through. Your words are back in the box.';
       $('line').value = $('line').value ? `${text} ${$('line').value}` : text;
     }
-    sending = false; chat();
+    sending = false; chat(); todos().catch(() => {});
   });
+  $('more').addEventListener('click', () => { all = true; todos().catch(() => {}); });
 
   function home() {
     $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); chat(); box().catch(() => {});
