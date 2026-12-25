@@ -33,6 +33,11 @@
   #talk .bernard { background:var(--panel); border:1px solid var(--line); border-bottom-left-radius:5px; }
   #talk .note { display:block; margin-top:4px; color:var(--soft); font-size:13px; }
   #fresh { width:auto; min-height:44px; margin:0 0 14px; padding:0; background:none; color:var(--soft); font-weight:400; font-size:15px; text-decoration:underline; }
+  #talk a { display:block; margin-top:8px; padding:10px 14px; border-radius:12px; background:var(--field); color:var(--on-field); font-weight:700; text-align:center; text-decoration:none; }
+  #tasks li { display:flex; gap:12px; align-items:center; } #tasks li div { flex:1; min-width:0; overflow-wrap:anywhere; }
+  #tasks li span { display:block; }
+  #tasks button { width:auto; min-height:44px; margin:0; padding:0 16px; }
+  #more { min-height:44px; background:none; color:var(--soft); font-weight:400; font-size:15px; text-decoration:underline; }
   h2 { font-size:15px; color:var(--soft); margin:18px 0 10px; }
   [hidden] { display:none !important; }
 </style>
@@ -58,12 +63,15 @@
       <p class="soft" id="reply" role="status"></p>
       <button type="button" id="fresh" hidden>Start over</button>
     </form>
-    <h2>Buzzes</h2>
-    <ul id="list"></ul>
-    <p class="soft" id="none">Nothing yet.</p>
+    <div id="todo" hidden>
+      <h2>To do</h2>
+      <ul id="tasks"></ul>
+      <p class="soft" id="clear" hidden>Nothing open.</p>
+      <button type="button" id="more" hidden>Show all</button>
+    </div>
   </section>
 </main>
 <script src="../config.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
