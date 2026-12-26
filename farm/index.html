@@ -34,7 +34,8 @@
   .who { grid-column:2; grid-row:1; text-align:center; font-size:11.5px; }
   .who img { display:block; width:44px; height:44px; margin:0 auto 3px; border-radius:50%; }
   .top { grid-column:3; grid-row:1; justify-self:end; display:flex; gap:4px; }
-  .top button { position:relative; width:44px; height:44px; display:flex; align-items:center; justify-content:center; color:var(--green); }
+  header button { position:relative; width:44px; height:44px; display:flex; align-items:center; justify-content:center; color:var(--green); }
+  #sound { grid-column:1; grid-row:1; justify-self:start; }
   #sound.off { color:var(--soft); }
   #sound .on, #sound.off .x { display:block; }
   #sound .x, #sound.off .on { display:none; }
@@ -146,8 +147,8 @@
   <section id="home" hidden>
     <header>
       <div class="who"><img src="church-192.png" alt="">Bernard</div>
+      <button type="button" id="sound" class="off" aria-label="Sound off" aria-pressed="false" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19.5 6a9 9 0 0 1 0 12"/><path class="x" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
       <div class="top">
-        <button type="button" id="sound" class="off" aria-label="Sound off" aria-pressed="false" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19.5 6a9 9 0 0 1 0 12"/><path class="x" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
         <button type="button" id="openLater" aria-label="Reminders" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="4.5" cy="6" r="2"/><circle cx="4.5" cy="12" r="2"/><circle cx="4.5" cy="18" r="2"/><path d="M10 6h11M10 12h11M10 18h11"/></svg><span id="count" hidden></span></button>
       </div>
     </header>
@@ -175,6 +176,6 @@
   </section>
 </main>
 <script src="../config.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
