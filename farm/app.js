@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '19';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '20';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -43,6 +43,7 @@
     $('box').hidden = !me.approved || !$('rec').hidden; $('waiting').hidden = me.approved;
     $('mic').hidden = !(me.voice && navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
     $('box').classList.toggle('voice', !(TYPING || localStorage.getItem('farm-typing') === '1' || $('mic').hidden));
+    $('photo').hidden = $('paste').hidden = !(me.approved && $('box').classList.contains('voice'));
     $('sound').hidden = !(me.approved && window.speechSynthesis);
     $('openLater').hidden = !me.approved;
   }
@@ -58,6 +59,7 @@
     localStorage.setItem(KNOWN, JSON.stringify({ approved: me.approved, voice: me.voice === true }));
     shape({ approved: me.approved, voice: me.voice === true });
     if (first) bottom();   // a hidden chat cannot scroll, so it opened on its oldest line
+    if (me.approved && photos.length) postPhotos().catch(notYet);
     $('practice').hidden = me.live !== false;
     if (me.approved) await todos();
   }
@@ -205,6 +207,17 @@
     // a ramble (long, or a command with more after it): Bernard reads all of it, and no plain rule guesses at it
     const memo = text.length > 300 || (/[.?!]\s+\S/.test(text) && /^(add|remind|todo|task|done|finish|move|remove|delete)\b/i.test(text));
     let ok = false;
+    const idea = text.replace(IDEA, '');
+    if (idea !== text && idea.trim()) {
+      try {
+        const no = await pile(idea.trim(), id);
+        if (no) status(no); else inPile(text);
+        ok = no || KEPT_IT;
+        if (sound) aloud(ok);
+      } catch { ok = false; }
+      sending = false; chat();
+      return ok;
+    }
     try {
       const r = await talk({ text: memo ? text : plain(text.replace(/[.!]+$/, '')), line: id, turns: context(), ...(memo ? { memo: true } : {}) });
       if (!r.reply) throw new Error(r.error);
@@ -216,6 +229,77 @@
     sending = false; chat(); todos().catch(() => {});
     return ok;
   }
+
+  // Content: a thought that starts with "content idea", a copied link, or a photo joins one pile on the Mac. Nothing
+  // is posted and Bernard does not answer it as a chat line.
+  const IDEA = /^\s*(?:(?:new )?content idea|idea for (?:the )?content|save (?:this|that) (?:for|as) content|content\s*:)[\s:,.!-]*/i;
+  const KEPT_IT = 'Saved to your content pile.';
+  const inPile = (me) => { turns = [...turns, { at: Date.now(), me, bernard: KEPT_IT }].slice(-MOST); keep(); };
+  async function pile(text, id) {
+    const parts = text.match(/[\s\S]{1,1900}(?=\s|$)|[\s\S]{1,1900}/g);
+    for (let n = 0; n < parts.length; n++) {
+      const r = await talk({ text: `drop: content: ${parts[n].trim()}`, line: n ? `${id}-${n}` : id });
+      if (!r.reply) throw new Error(r.error);
+      if (r.private || !/^Saved/.test(r.reply)) return r.reply;   // refused, so say why
+    }
+    return '';
+  }
+  $('paste').addEventListener('click', async () => {
+    if (sending) return;
+    let link = '';
+    try { link = (/https?:\/\/\S+/.exec(await navigator.clipboard.readText()) || [''])[0]; } catch { /* not allowed, or nothing there */ }
+    if (!link) { status('Copy a link first, then press this.'); return; }
+    status('Saving...');
+    try {
+      const no = await pile(link, crypto.randomUUID());
+      if (!no) { inPile(link); chat(); }
+      status(no);
+    } catch { status('That did not go through. The link is still copied.'); }
+  });
+
+  // A photo is made smaller here, then waits in the cloud until the Mac collects it. One that did not get through is
+  // kept on the phone and sent the next time, since the camera does not keep a copy.
+  const WAITING = 'farm-photos';
+  let photos = [], posting = null, picking = false;
+  try { photos = JSON.parse(localStorage.getItem(WAITING)) || []; } catch { /* a broken copy is the same as none */ }
+  const hold = () => { try { localStorage.setItem(WAITING, JSON.stringify(photos)); } catch { /* too big: held until the app closes */ } };
+  async function shrink(file) {
+    const url = URL.createObjectURL(file), img = new Image();
+    try {
+      img.src = url; await img.decode();
+      for (const [side, q] of [[1600, 0.8], [1280, 0.7], [1000, 0.6]]) {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const data = c.toDataURL('image/jpeg', q).split(',')[1];
+        if (data.length < 1400000) return data;
+      }
+      throw new Error('too big');
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function postPhotos() {
+    posting ||= (async () => {
+      while (photos.length && key) {
+        const r = await (await fetch(cfg.api.replace(/\/bell$/, '/farm-photo'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-farm-key': key }, body: JSON.stringify(photos[0]) })).json();
+        if (!r.kept) throw new Error(r.reply || r.error);
+        photos.shift(); hold(); inPile('Sent a photo'); if (!sending) chat(); status('');
+      }
+    })().finally(() => { posting = null; });
+    return posting;
+  }
+  const notYet = (err) => status(/photo|Mac/i.test(err.message) ? err.message : 'That photo did not go through. I kept it and will send it next time.');
+  $('photo').addEventListener('click', () => { picking = true; $('pick').click(); });
+  $('pick').addEventListener('cancel', () => { picking = false; });
+  $('pick').addEventListener('change', async () => {
+    const file = $('pick').files[0];
+    $('pick').value = ''; picking = false;
+    if (!file) return;
+    status('Saving the photo...');
+    let photo;
+    try { photo = await shrink(file); } catch { status('I could not read that photo.'); return; }
+    photos.push({ id: crypto.randomUUID(), photo }); hold();
+    postPhotos().catch(notYet);
+  });
 
   // the box grows with what is typed, and the send arrow appears once there is something to send
   function fit() {
@@ -398,7 +482,7 @@
     try {
       const page = await (await fetch('index.html', { cache: 'no-store' })).text();
       const now = (/app\.js\?v=(\d+)/.exec(page) || [])[1];
-      if (now && now !== VERSION && !$('line').value && !sending && !take) { location.reload(); return; }
+      if (now && now !== VERSION && !$('line').value && !sending && !take && !picking && !posting) { location.reload(); return; }
     } catch { return; }
     if (!$('home').hidden) { size(); paint(); if (!sending) chat(); box().catch(() => {}); }
   });
