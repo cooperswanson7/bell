@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '18';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '19';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -37,6 +37,15 @@
   // so a device approved for buzzes can be approved for the box without typing anything.
   let key = '';
   const talk = async (body) => (await fetch(cfg.api.replace(/\/bell$/, '/farm-box'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-farm-key': key }, body: JSON.stringify(body) })).json();
+  // What the last visit found is kept, so an approved phone opens straight into the real screen.
+  const KNOWN = 'farm-phone';
+  function shape(me) {
+    $('box').hidden = !me.approved || !$('rec').hidden; $('waiting').hidden = me.approved;
+    $('mic').hidden = !(me.voice && navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+    $('box').classList.toggle('voice', !(TYPING || localStorage.getItem('farm-typing') === '1' || $('mic').hidden));
+    $('sound').hidden = !(me.approved && window.speechSynthesis);
+    $('openLater').hidden = !me.approved;
+  }
   async function box() {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = reg && (await reg.pushManager.getSubscription());
@@ -44,11 +53,10 @@
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint)));
     key = [...hash].map((n) => n.toString(16).padStart(2, '0')).join('');
     const me = await talk({ hello: true });
+    if (typeof me.approved !== 'boolean') return;   // no real answer: leave the screen as it is
     const first = $('box').hidden && $('rec').hidden;
-    $('box').hidden = !me.approved || !$('rec').hidden; $('waiting').hidden = me.approved === true;
-    $('mic').hidden = !(me.voice === true && navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-    $('box').classList.toggle('voice', !(TYPING || localStorage.getItem('farm-typing') === '1' || $('mic').hidden));
-    $('sound').hidden = !(me.approved && window.speechSynthesis);
+    localStorage.setItem(KNOWN, JSON.stringify({ approved: me.approved, voice: me.voice === true }));
+    shape({ approved: me.approved, voice: me.voice === true });
     if (first) bottom();   // a hidden chat cannot scroll, so it opened on its oldest line
     $('practice').hidden = me.live !== false;
     if (me.approved) await todos();
@@ -380,7 +388,7 @@
   $('line').addEventListener('blur', () => $('home').classList.remove('typing-up'));
 
   function home() {
-    $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); paint(); chat(); box().catch(() => {});
+    $('tag').textContent = localStorage.getItem('farm-tag') || ''; show('home'); try { const known = JSON.parse(localStorage.getItem(KNOWN)); if (known?.approved) shape(known); } catch { /* ask again */ } paint(); chat(); box().catch(() => {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // picks up a new one; the sign-up stays
   }
 
