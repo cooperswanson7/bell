@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '16';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '17';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -53,7 +53,7 @@
     $('practice').hidden = me.live !== false;
     if (me.approved) await todos();
   }
-  // Today holds what is overdue, due today or has no day yet. Everything else waits under Later.
+  // The reminders view. Today holds what is overdue, due today or has no day yet.
   const ymd = (today, n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
   const clockTime = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const when = (t, today) => {
@@ -61,8 +61,7 @@
     const day = !t.due || t.due === today ? '' : new Date(`${t.due}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
     return [t.due && t.due < today ? `${day}, past due` : day, time].filter(Boolean).join(' at ');
   };
-  let all = false, list = { tasks: [], today: '' };
-  const SOON = 4;
+  let list = { tasks: [], today: '' };
   function row(t, today) {
     const li = document.createElement('li'), words = document.createElement('div'), title = document.createElement('b'), due = document.createElement('span'), done = document.createElement('button');
     title.textContent = t.title; due.textContent = when(t, today); due.hidden = !due.textContent;
@@ -82,21 +81,18 @@
   }
   function tasksShown() {
     const { tasks, today } = list;
-    const now = tasks.filter((t) => !t.due || t.due <= today), later = tasks.filter((t) => t.due && t.due > today);
-    $('today').hidden = !now.length;
-    $('count').textContent = now.length;
-    $('tasks').replaceChildren(...now.slice(0, all ? 100 : SOON).map((t) => row(t, today)));
-    $('more').hidden = now.length <= SOON; $('more').textContent = all ? 'Show less' : `${now.length - SOON} more`;
-    $('openLater').hidden = false; $('openLater').textContent = later.length ? `Later ${later.length}` : 'Later';
-    const groups = [['Tomorrow', (d) => d === ymd(today, 1)], ['This week', (d) => d > ymd(today, 1) && d <= ymd(today, 7)], ['After that', (d) => d > ymd(today, 7)]];
+    const due = tasks.filter((t) => !t.due || t.due <= today).length;
+    $('count').hidden = !due; $('count').textContent = due;   // how many are for today, without opening it
+    $('openLater').hidden = false;
+    const groups = [['Today', (d) => !d || d <= today], ['Tomorrow', (d) => d === ymd(today, 1)], ['This week', (d) => d > ymd(today, 1) && d <= ymd(today, 7)], ['After that', (d) => d > ymd(today, 7)]];
     const out = groups.flatMap(([name, has]) => {
-      const mine = later.filter((t) => has(t.due));
+      const mine = tasks.filter((t) => has(t.due));
       if (!mine.length) return [];
       const h = document.createElement('h2'), ul = document.createElement('ul');
-      h.textContent = name; ul.append(...mine.map((t) => row(t, today)));
+      h.textContent = name; if (name === 'Today') ul.id = 'tasks'; ul.append(...mine.map((t) => row(t, today)));
       return [h, ul];
     });
-    if (!out.length) { const p = document.createElement('p'); p.id = 'none'; p.className = 'soft'; p.textContent = 'Nothing coming up.'; out.push(p); }
+    if (!out.length) { const p = document.createElement('p'); p.id = 'none'; p.className = 'soft'; p.textContent = 'No reminders.'; out.push(p); }
     $('coming').replaceChildren(...out);
   }
   async function todos() {
@@ -192,7 +188,7 @@
   const BUZZED = '(Your phone buzzed them.)';
   const context = () => thread().filter((x) => Date.now() - x.at < QUIET)
     .map(({ t, b }) => (b ? { me: BUZZED, bernard: b.body } : { me: t.me, bernard: t.words ?? t.bernard, did: t.did })).slice(-8);
-  $('fresh').addEventListener('click', () => { turns = []; localStorage.removeItem(KEPT); status(''); $('later').hidden = true; chat(); });
+  $('fresh').addEventListener('click', () => { turns = []; localStorage.removeItem(KEPT); status(''); showList(false); chat(); });
 
   // One line to Bernard, typed or spoken. His answer, or false when there was none.
   async function say(text, id) {
@@ -353,16 +349,17 @@
   // Bernard is silent unless sound is switched on; then he reads answers in the phone's own voice.
   let sound = localStorage.getItem('farm-sound') === 'on' && !!window.speechSynthesis;
   const aloud = (text) => { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); };
-  function speaker() { $('sound').textContent = sound ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', String(sound)); $('sound').classList.toggle('off', !sound); }
+  function speaker() { $('sound').setAttribute('aria-label', sound ? 'Sound on' : 'Sound off'); $('sound').setAttribute('aria-pressed', String(sound)); $('sound').classList.toggle('off', !sound); }
   $('sound').addEventListener('click', () => {
     sound = !sound; localStorage.setItem('farm-sound', sound ? 'on' : 'off'); speaker();
     speechSynthesis.cancel(); if (sound) aloud('Sound is on.');
   });
   speaker();
 
-  $('more').addEventListener('click', () => { all = !all; tasksShown(); });
-  $('openLater').addEventListener('click', () => { $('line').blur(); $('later').hidden = false; });
-  $('closeLater').addEventListener('click', () => { $('later').hidden = true; });
+  // what was just ticked, and its Undo, show wherever you are
+  const showList = (open) => { $('later').hidden = !open; if (open) $('later').insertBefore($('status'), $('fresh')); else $('home').insertBefore($('status'), $('box')); };
+  $('openLater').addEventListener('click', () => { $('line').blur(); showList(true); });
+  $('closeLater').addEventListener('click', () => showList(false));
   $('undo').addEventListener('click', async () => {
     $('undo').hidden = true;
     try { status((await talk({ text: 'undo' })).reply || ''); await todos(); } catch { status('That did not go through.'); }

@@ -30,24 +30,22 @@
   .primary { width:100%; min-height:50px; border-radius:14px; background:var(--me); font-weight:600; }
 
   #home { flex:1; min-height:0; display:flex; flex-direction:column; position:relative; }
-  header { display:grid; grid-template-columns:76px 1fr 76px; align-items:center; padding:calc(env(safe-area-inset-top) + 6px) 12px 7px; background:var(--bar); border-bottom:.5px solid var(--line); flex:none; }
-  .who { grid-column:2; text-align:center; font-size:11.5px; }
+  header { display:grid; grid-template-columns:96px 1fr 96px; align-items:center; padding:calc(env(safe-area-inset-top) + 6px) 8px 7px; background:var(--bar); border-bottom:.5px solid var(--line); flex:none; }
+  .who { grid-column:2; grid-row:1; text-align:center; font-size:11.5px; }
   .who img { display:block; width:44px; height:44px; margin:0 auto 3px; border-radius:50%; }
-  #openLater { grid-column:3; justify-self:end; min-height:44px; color:var(--green); font-size:17px; }
-  .typing-up .who img { display:none; }
-  #sound { grid-column:1; grid-row:1; justify-self:start; min-height:44px; color:var(--green); font-size:15px; white-space:nowrap; }
+  .top { grid-column:3; grid-row:1; justify-self:end; display:flex; gap:4px; }
+  .top button { position:relative; width:44px; height:44px; display:flex; align-items:center; justify-content:center; color:var(--green); }
   #sound.off { color:var(--soft); }
-  .who { grid-row:1; }
-  #openLater { grid-row:1; }
+  #sound .on, #sound.off .x { display:block; }
+  #sound .x, #sound.off .on { display:none; }
+  #count { position:absolute; top:2px; right:0; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--red); color:#fff; font-size:11.5px; font-weight:700; line-height:18px; }
+  .typing-up .who img { display:none; }
+
   .delivered { align-self:flex-end; margin:-4px 4px 6px; font-size:11px; font-weight:600; color:var(--soft); flex:none; }
   .b.draft { opacity:.6; }
-  #rec { align-items:center; padding-top:10px; }
-  #rec .round, #recSend { width:48px; height:48px; }
   .spell span { animation:show .15s both; }
   @keyframes show { from { opacity:0; } }
 
-  #today { flex:none; margin:8px 10px 0; background:#1c1c1e; border-radius:14px; max-height:40%; overflow-y:auto; }
-  #today h2 { display:flex; justify-content:space-between; margin:0; padding:9px 14px 3px; font-size:15px; font-weight:700; color:var(--green); }
   ul { list-style:none; margin:0; padding:0; }
   li { display:flex; align-items:center; min-height:46px; padding:0 14px 0 4px; }
   li .tick { width:44px; height:44px; flex:none; display:flex; align-items:center; justify-content:center; }
@@ -58,9 +56,6 @@
   li b { display:block; font-weight:400; }
   li span { display:block; font-size:13px; color:var(--soft); }
   li span.past { color:var(--red); }
-  #more { width:100%; min-height:36px; text-align:left; padding:0 14px 6px 48px; color:var(--soft); font-size:14px; }
-  .typing-up #today ul, .typing-up #today #more { display:none; }
-  .typing-up #today h2 { padding-bottom:9px; }
 
   #talk { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; display:flex; flex-direction:column; padding:6px 16px 8px; }
   #talk > :first-child { margin-top:auto; }
@@ -128,6 +123,12 @@
   #coming h2 { margin:18px 14px 2px; font-size:17px; }
   #none { margin:20px 16px; }
   #fresh { min-height:48px; margin-bottom:env(safe-area-inset-bottom); color:var(--red); font-size:15px; }
+  #rec { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding-top:10px; padding-bottom:calc(env(safe-area-inset-bottom) + 12px); }
+  #rec #trash { width:48px; height:48px; justify-self:start; margin-left:8px; }
+  #rec .pill { display:none; }
+  #rec #recSend { grid-column:2; grid-row:1; width:72px; height:72px; animation:listening 1.6s ease-out infinite; }
+  #rec #recSend svg { width:32px; height:32px; }
+  @keyframes listening { from { box-shadow:0 0 0 0 rgba(48,209,88,.5); } to { box-shadow:0 0 0 14px rgba(48,209,88,0); } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -145,15 +146,12 @@
   <section id="home" hidden>
     <header>
       <div class="who"><img src="church-192.png" alt="">Bernard</div>
-      <button type="button" id="sound" hidden>Sound off</button>
-      <button type="button" id="openLater" hidden>Later</button>
+      <div class="top">
+        <button type="button" id="sound" class="off" aria-label="Sound off" aria-pressed="false" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19.5 6a9 9 0 0 1 0 12"/><path class="x" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+        <button type="button" id="openLater" aria-label="Reminders" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="4.5" cy="6" r="2"/><circle cx="4.5" cy="12" r="2"/><circle cx="4.5" cy="18" r="2"/><path d="M10 6h11M10 12h11M10 18h11"/></svg><span id="count" hidden></span></button>
+      </div>
     </header>
     <p class="soft" id="waiting" style="padding:16px;text-align:center">This phone is signed up. Buzzes show up here. Device <b id="tag"></b>.</p>
-    <div id="today" hidden>
-      <h2><span>Today</span><span id="count"></span></h2>
-      <ul id="tasks"></ul>
-      <button type="button" id="more" hidden></button>
-    </div>
     <p class="soft" id="practice" hidden>Practice mode: made-up data only. Nothing reaches your Farm.</p>
     <div id="talk" role="log" aria-label="Your chat with Bernard"></div>
     <div id="status"><p id="reply" role="status"></p><button type="button" id="undo" hidden>Undo</button></div>
@@ -170,13 +168,13 @@
       <button type="button" id="recSend" class="send" aria-label="Send what you said"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </div>
     <div id="later" hidden>
-      <div><h1>Later</h1><button type="button" id="closeLater">Done</button></div>
+      <div><h1>Reminders</h1><button type="button" id="closeLater">Done</button></div>
       <div id="coming"></div>
       <button type="button" id="fresh" hidden>Clear chat</button>
     </div>
   </section>
 </main>
 <script src="../config.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
