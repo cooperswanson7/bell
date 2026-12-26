@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '10';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '11';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -41,7 +41,9 @@
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint)));
     key = [...hash].map((n) => n.toString(16).padStart(2, '0')).join('');
     const me = await talk({ hello: true });
-    $('box').hidden = !me.approved;
+    const first = $('box').hidden;
+    $('box').hidden = !me.approved; $('waiting').hidden = me.approved === true;
+    if (first) $('talk').scrollTop = $('talk').scrollHeight;   // a hidden chat cannot scroll, so it opened on its oldest line
     $('practice').hidden = me.live !== false;
     if (me.approved) await todos();
   }
