@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '15';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '16';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -169,6 +169,7 @@
     const now = new Set(items.map((i) => i.id)), rows = [];
     // a line that was on screen while it was being sent is not new once it is answered
     const flew = seen && [...seen].some((id) => id[0] === 'w');
+    const lastMine = items.map((i) => i.who).lastIndexOf('me');
     items.forEach((i, n) => {
       if (!n || i.at - items[n - 1].at > 15 * 60000) rows.push(stamp(i.at));
       let p;
@@ -180,6 +181,7 @@
       if (seen && !seen.has(i.id) && !(flew && !waiting && i.id[0] === 'm')) p.classList.add('in');
       if (seen && !seen.has(i.id) && i.who === 'bernard' && i.id[0] === 'b') spell(p);
       rows.push(p);
+      if (n === lastMine && !waiting && !i.draft) { const d = document.createElement('p'); d.className = 'delivered'; d.textContent = 'Delivered'; rows.push(d); }
     });
     seen = now;
     $('talk').replaceChildren(...rows);
