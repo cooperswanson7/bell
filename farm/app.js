@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '12';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '13';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -44,6 +44,7 @@
     const first = $('box').hidden && $('rec').hidden;
     $('box').hidden = !me.approved || !$('rec').hidden; $('waiting').hidden = me.approved === true;
     $('mic').hidden = !(me.voice === true && navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+    $('openTalk').hidden = !(me.approved && !$('mic').hidden && window.speechSynthesis && window.AudioContext);
     if (first) bottom();   // a hidden chat cannot scroll, so it opened on its oldest line
     $('practice').hidden = me.live !== false;
     if (me.approved) await todos();
@@ -200,14 +201,15 @@
     .map(({ t, b }) => (b ? { me: BUZZED, bernard: b.body } : { me: t.me, bernard: t.words ?? t.bernard, did: t.did })).slice(-8);
   $('fresh').addEventListener('click', () => { turns = []; localStorage.removeItem(KEPT); status(''); $('later').hidden = true; chat(); });
 
-  // One line to Bernard, typed or spoken. False when it got no answer.
+  // One line to Bernard, typed or spoken. His answer, or false when there was none.
   async function say(text, id, memo) {
     const at = Date.now();
     sending = true; status(''); chat({ text, memo, at });
-    let ok = true;
+    let ok = false;
     try {
       const r = await talk({ text: memo ? text : plain(text), line: id, turns: context(), ...(memo ? { memo: true } : {}) });
       if (!r.reply) throw new Error(r.error);
+      ok = r.reply;
       if (r.private) status(r.reply);
       else { turns = [...turns, { at, me: text, bernard: r.reply, words: r.words, did: r.did, link: r.link, memo }].slice(-MOST); keep(); }
     } catch { ok = false; }
@@ -312,6 +314,98 @@
   $('trash').addEventListener('click', discard);
   $('recSend').addEventListener('click', sendMemo);
 
+  // Talking with Bernard: you speak, he answers out loud, then he listens again. It is typed out like a voice memo and
+  // read back in the phone's own voice, so it costs nothing extra. A pause sends what was said; so does a tap.
+  const HUSH = 1500, NOBODY = 12000, LONG = 60000;
+  let call = null;   // { turn, state, audio, ear, stream, rec, stopped, timer, lock, voice }
+  function phase(state, words = '') {
+    call.state = state; $('talking').dataset.state = state; $('said').textContent = words;
+    $('phase').textContent = { off: 'Tap to talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Bernard' }[state];
+    $('orb').setAttribute('aria-label', { off: 'Start talking', listening: 'Send what you said', thinking: 'Bernard is thinking', speaking: 'Stop him and talk' }[state]);
+    $('orb').style.transform = '';
+  }
+  function deaf() {
+    clearInterval(call.timer);
+    if (call.rec && call.rec.state !== 'inactive') call.rec.stop();
+    call.stream?.getTracks().forEach((t) => t.stop()); call.stream = null;
+  }
+  const rest = (words) => { deaf(); phase('off', words); };
+  async function listen() {
+    const mine = call, turn = ++mine.turn;
+    speechSynthesis.cancel(); deaf(); phase('listening');
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { if (call === mine) rest('The microphone is off for Farm. Allow it in Settings.'); return; }
+    if (call !== mine || mine.turn !== turn) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const type = ['audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000, ...(type ? { mimeType: type } : {}) });
+    const parts = [];
+    Object.assign(mine, { stream, rec });
+    mine.stopped = new Promise((done) => { rec.onstop = () => done(new Blob(parts, { type: (rec.mimeType || type || 'audio/mp4').split(';')[0] })); });
+    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    rec.start(500);
+    const ear = mine.audio.createAnalyser(), wave = new Uint8Array(512), since = Date.now();
+    ear.fftSize = 512; mine.audio.createMediaStreamSource(stream).connect(ear); mine.audio.resume().catch(() => {});
+    let floor = 1, heard = 0;
+    mine.timer = setInterval(() => {
+      ear.getByteTimeDomainData(wave);
+      const level = Math.sqrt(wave.reduce((sum, x) => sum + (x - 128) ** 2, 0) / wave.length) / 128, now = Date.now();
+      floor = Math.min(level, floor + 0.0005);   // the room's own noise; it creeps up if the room gets louder
+      if (level > Math.max(floor * 3, 0.02)) heard = now;
+      $('orb').style.transform = `scale(${1 + Math.min(level * 2.5, 0.35)})`;
+      if ((heard && now - heard > HUSH) || now - since > LONG) answer();
+      else if (!heard && now - since > NOBODY) rest('I did not hear anything.');
+    }, 100);
+  }
+  async function answer() {
+    const mine = call, turn = mine.turn, current = () => call === mine && mine.turn === turn;
+    if (mine.state !== 'listening' || !mine.rec) return;
+    phase('thinking');
+    clearInterval(mine.timer);
+    const stopped = mine.stopped; deaf();
+    try {
+      const j = await hear(await stopped);
+      if (!current()) return;
+      if (!j.text) { rest(j.why || 'That did not go through.'); return; }
+      const text = j.text.replace(/[.!]+$/, '');
+      if (/^(bye|goodbye|stop|that'?s (all|it)|i'?m done)( bernard)?$/i.test(text)) { hangUp(); return; }
+      phase('thinking', text);
+      const reply = await say(text, crypto.randomUUID());
+      if (!current()) return;
+      if (!reply) { rest('That did not go through.'); return; }
+      phase('speaking', reply);
+      await aloud(reply);
+      if (current()) listen();
+    } catch { if (current()) rest('That did not go through.'); }
+  }
+  // iPhones sometimes never report that speech ended, so there is a time limit too
+  const aloud = (text) => new Promise((done) => {
+    const u = new SpeechSynthesisUtterance(text);
+    const limit = setTimeout(done, 3000 + text.length * 100);
+    u.onend = u.onerror = () => { clearTimeout(limit); done(); };
+    call.voice = u;   // held, or Safari can drop it before it ends
+    speechSynthesis.speak(u);
+  });
+  function hangUp() {
+    if (!call) return;
+    call.turn++; deaf(); speechSynthesis.cancel();
+    call.audio.close().catch(() => {}); call.lock?.release().catch(() => {});
+    call = null; $('talking').hidden = true; bottom();
+  }
+  $('openTalk').addEventListener('click', () => {
+    if (call || take || sending) return;
+    $('line').blur(); status(''); player.pause();
+    call = { turn: 0, audio: new AudioContext() };
+    speechSynthesis.speak(new SpeechSynthesisUtterance(' '));   // an iPhone only speaks after a tap has spoken once
+    navigator.wakeLock?.request('screen').then((l) => { if (call) call.lock = l; else l.release(); }).catch(() => {});
+    $('talking').hidden = false;
+    listen().catch(() => call && rest('I could not start listening.'));
+  });
+  $('orb').addEventListener('click', () => {
+    if (call?.state === 'listening') answer();
+    else if (call && call.state !== 'thinking') listen().catch(() => call && rest('I could not start listening.'));
+  });
+  $('endTalk').addEventListener('click', hangUp);
+
   $('more').addEventListener('click', () => { all = !all; tasksShown(); });
   $('openLater').addEventListener('click', () => { $('line').blur(); $('later').hidden = false; });
   $('closeLater').addEventListener('click', () => { $('later').hidden = true; });
@@ -341,11 +435,11 @@
 
   // A Home Screen app is resumed, not reloaded, so it can show an old page for days. Check each time it comes back.
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible') { halt(); return; }   // a recording stops and waits to be sent
+    if (document.visibilityState !== 'visible') { halt(); hangUp(); return; }   // a recording stops and waits to be sent
     try {
       const page = await (await fetch('index.html', { cache: 'no-store' })).text();
       const now = (/app\.js\?v=(\d+)/.exec(page) || [])[1];
-      if (now && now !== VERSION && !$('line').value && !sending && !take) { location.reload(); return; }
+      if (now && now !== VERSION && !$('line').value && !sending && !take && !call) { location.reload(); return; }
     } catch { return; }
     if (!$('home').hidden) { size(); paint(); if (!sending) chat(); box().catch(() => {}); }
   });
