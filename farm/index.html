@@ -14,7 +14,7 @@
 <link rel="icon" href="church-192.png">
 <title>Farm</title>
 <style>
-  :root { --bg:#0c0c0e; --bar:#0c0c0e; --them:#1b1b1f; --me:#222228; --ink:#f4f3f0; --soft:#8d8d94; --line:#26262b; --green:#8fd3a8; --red:#ff6b60; }
+  :root { --bg:#000; --bar:#121213; --them:#26252a; --me:#2fbd4e; --ink:#fff; --soft:#8e8e93; --line:#2c2c2e; --green:#30d158; --red:#ff453a; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { height:100%; margin:0; overflow:hidden; background:var(--bg); }
   body { color:var(--ink); font:17px/1.3 -apple-system,system-ui,sans-serif; -webkit-text-size-adjust:100%; }
@@ -27,7 +27,7 @@
 
   .start { padding:calc(env(safe-area-inset-top) + 60px) 28px; }
   .start p { margin:0 0 16px; }
-  .primary { width:100%; min-height:50px; border-radius:14px; background:var(--green); color:#0c0c0e; font-weight:600; }
+  .primary { width:100%; min-height:50px; border-radius:14px; background:var(--me); font-weight:600; }
 
   #home { flex:1; min-height:0; display:flex; flex-direction:column; position:relative; }
   header { display:grid; grid-template-columns:76px 1fr 76px; align-items:center; padding:calc(env(safe-area-inset-top) + 6px) 12px 7px; background:var(--bar); border-bottom:.5px solid var(--line); flex:none; }
@@ -39,13 +39,14 @@
   #sound.off { color:var(--soft); }
   .who { grid-row:1; }
   #openLater { grid-row:1; }
+  .delivered { align-self:flex-end; margin:-4px 4px 6px; font-size:11px; font-weight:600; color:var(--soft); flex:none; }
   .b.draft { opacity:.6; }
   #rec { align-items:center; padding-top:10px; }
   #rec .round, #recSend { width:48px; height:48px; }
   .spell span { animation:show .15s both; }
   @keyframes show { from { opacity:0; } }
 
-  #today { flex:none; margin:8px 10px 0; background:#161619; border-radius:14px; max-height:40%; overflow-y:auto; }
+  #today { flex:none; margin:8px 10px 0; background:#1c1c1e; border-radius:14px; max-height:40%; overflow-y:auto; }
   #today h2 { display:flex; justify-content:space-between; margin:0; padding:9px 14px 3px; font-size:15px; font-weight:700; color:var(--green); }
   ul { list-style:none; margin:0; padding:0; }
   li { display:flex; align-items:center; min-height:46px; padding:0 14px 0 4px; }
@@ -68,10 +69,14 @@
   .b { position:relative; max-width:76%; width:fit-content; margin:0 0 2px; padding:8px 13px; border-radius:19px; white-space:pre-line; overflow-wrap:anywhere; flex:none; }
   .bernard { align-self:flex-start; background:var(--them); }
   .me { align-self:flex-end; background:var(--me); }
-  .tail { margin-bottom:14px; }
-  .bernard { background:none; padding:4px 2px; max-width:92%; font-size:18px; line-height:1.4; }
-  .me { border-radius:20px 20px 6px 20px; padding:10px 15px; }
-  .bernard.dots { padding:10px 2px; }
+  .tail { margin-bottom:8px; }
+  .tail::before, .tail::after { content:""; position:absolute; bottom:0; height:17px; }
+  .tail::before { width:19px; }
+  .tail::after { width:10px; background:var(--bg); }
+  .me.tail::before { right:-7px; background:var(--me); border-bottom-left-radius:15px 13px; }
+  .me.tail::after { right:-10px; border-bottom-left-radius:10px; }
+  .bernard.tail::before { left:-7px; background:var(--them); border-bottom-right-radius:15px 13px; }
+  .bernard.tail::after { left:-10px; border-bottom-right-radius:10px; }
   .b.in { animation:in .28s cubic-bezier(.2,.9,.3,1.15); }
   .me.in { transform-origin:100% 100%; animation-name:fly; animation-duration:.34s; }
   .bernard.in { transform-origin:0 100%; }
@@ -95,17 +100,17 @@
   .typing-up #box { padding-bottom:0; }
   #box.voice { justify-content:center; padding-top:10px; padding-bottom:calc(env(safe-area-inset-bottom) + 12px); }
   #box.voice .field { display:none; }
-  #box.voice #mic { width:72px; height:72px; background:var(--ink); color:#0c0c0e; }
+  #box.voice #mic { width:72px; height:72px; background:var(--me); color:#fff; }
   #box.voice #mic svg { width:32px; height:32px; }
   .round { width:36px; height:36px; flex:none; border-radius:50%; background:var(--them); display:flex; align-items:center; justify-content:center; }
   .field { flex:1; min-width:0; position:relative; display:flex; border:1px solid #3a3a3c; border-radius:19px; min-height:36px; }
   #line { width:100%; border:0; background:none; outline:0; resize:none; padding:6px 42px 6px 13px; line-height:22px; height:34px; max-height:122px; caret-color:var(--green); }
   #line::placeholder { color:#636366; }
-  .send { width:30px; height:30px; flex:none; border-radius:50%; background:var(--ink); color:#0c0c0e; display:flex; align-items:center; justify-content:center; }
+  .send { width:30px; height:30px; flex:none; border-radius:50%; background:var(--me); display:flex; align-items:center; justify-content:center; }
   .field .send { position:absolute; right:3px; bottom:2px; transform:scale(0); transition:transform .18s cubic-bezier(.2,.9,.3,1.4); }
   .field.has .send { transform:scale(1); }
   #rec { align-items:center; }
-  .pill { flex:1; min-width:0; height:38px; border-radius:19px; background:#161619; display:flex; align-items:center; gap:9px; padding:0 13px; color:var(--green); }
+  .pill { flex:1; min-width:0; height:38px; border-radius:19px; background:#1c1c1e; display:flex; align-items:center; gap:9px; padding:0 13px; color:var(--green); }
   .pill b { font-size:15px; font-variant-numeric:tabular-nums; }
   .pill .wave { flex:1; justify-content:flex-end; }
   #dot { width:9px; height:9px; border-radius:50%; background:var(--red); flex:none; animation:blink 1.4s infinite; }
@@ -156,13 +161,13 @@
       <button type="button" id="mic" class="round" aria-label="Talk to Bernard" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <div class="field">
         <textarea id="line" rows="1" maxlength="1000" placeholder="Text Bernard" aria-label="Ask or tell Bernard" enterkeyhint="send"></textarea>
-        <button type="submit" class="send" aria-label="Send"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button type="submit" class="send" aria-label="Send"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </div>
     </form>
     <div id="rec" hidden>
       <button type="button" id="trash" class="round" aria-label="Delete recording"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       <div class="pill"><span id="dot"></span><b id="clock">0:00</b><span class="wave" id="live"></span></div>
-      <button type="button" id="recSend" class="send" aria-label="Send what you said"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      <button type="button" id="recSend" class="send" aria-label="Send what you said"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </div>
     <div id="later" hidden>
       <div><h1>Later</h1><button type="button" id="closeLater">Done</button></div>
@@ -172,6 +177,6 @@
   </section>
 </main>
 <script src="../config.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
