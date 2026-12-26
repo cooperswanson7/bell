@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '14';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '15';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -30,6 +30,9 @@
     localStorage.setItem('farm-tag', [...hash.slice(0, 2)].map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase());
   }
 
+  // Voice only (their call, Dec 26). true brings the typing box back; it also shows when the phone cannot record.
+  const TYPING = false;
+
   // The box. Its key is made from this device's push address, which only this device and the sender know,
   // so a device approved for buzzes can be approved for the box without typing anything.
   let key = '';
@@ -44,7 +47,8 @@
     const first = $('box').hidden && $('rec').hidden;
     $('box').hidden = !me.approved || !$('rec').hidden; $('waiting').hidden = me.approved === true;
     $('mic').hidden = !(me.voice === true && navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-    $('openTalk').hidden = !(me.approved && !$('mic').hidden && window.speechSynthesis && window.AudioContext);
+    $('box').classList.toggle('voice', !(TYPING || localStorage.getItem('farm-typing') === '1' || $('mic').hidden));
+    $('sound').hidden = !(me.approved && window.speechSynthesis);
     if (first) bottom();   // a hidden chat cannot scroll, so it opened on its oldest line
     $('practice').hidden = me.live !== false;
     if (me.approved) await todos();
@@ -111,7 +115,6 @@
   // hours go along with a line, so "move it to Monday" makes sense. A line Bernard refuses as private is never kept.
   const KEPT = 'farm-talk', QUIET = 6 * 3600000, WEEK = 7 * DAY, MOST = 100;
   let turns = [], sending = false, lost = {};   // lost: a line that got no answer, and its id
-  const clips = new Map();   // recordings made since the app opened, to play back; never saved
   try {
     const kept = JSON.parse(localStorage.getItem(KEPT) || '{}');
     if (Array.isArray(kept.turns)) turns = kept.turns.map((t) => ({ ...t, at: t.at || kept.at || 0 }));
@@ -120,34 +123,22 @@
   const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify({ at: Date.now(), turns })); } catch { /* full or blocked: it lasts until the app closes */ } };
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const bars = (levels) => levels.map((v) => { const i = document.createElement('i'); i.style.height = `${Math.round(3 + v * 21)}px`; return i; });
-  const player = new Audio();
-  function voice(memo) {
-    const box = document.createElement('span'); box.className = 'memo';
-    const clip = clips.get(memo.id), wave = document.createElement('span'), length = document.createElement('em');
-    wave.className = 'wave'; wave.append(...bars(memo.levels || [])); length.textContent = mmss(memo.secs);
-    if (clip) {
-      const play = document.createElement('button'); play.type = 'button'; play.setAttribute('aria-label', 'Play voice memo'); play.textContent = '▶';
-      play.addEventListener('click', () => {
-        if (!player.paused && player.src === clip) return player.pause();
-        player.src = clip; player.play().catch(() => {});
-      });
-      box.append(play);
-    }
-    box.append(wave, length);
-    return box;
-  }
-  const bubble = (who, text, link, memo) => {
+  const bubble = (who, text, link) => {
     const p = document.createElement('div');
     p.className = `b ${who}`;
-    if (memo) {
-      p.append(voice(memo));
-      if (text) { const w = document.createElement('span'); w.className = 'words'; w.textContent = text; p.append(w); }
-    } else p.textContent = text;
+    p.textContent = text;
     if (link && String(link.href).startsWith('https://calendar.google.com/')) {
       const a = document.createElement('a'); a.href = link.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.label; p.append(a);
     }
     return p;
   };
+  // a new answer appears word by word
+  function spell(p) {
+    const words = p.firstChild;
+    if (!words) return;
+    p.classList.add('spell');
+    words.replaceWith(...words.textContent.split(/(\s+)/).map((w, n) => { const s = document.createElement('span'); s.textContent = w; s.style.animationDelay = `${n * 30}ms`; return s; }));
+  }
   const stamp = (ms) => {
     const p = document.createElement('p'), b = document.createElement('b'), d = new Date(ms);
     const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / DAY);
@@ -168,27 +159,27 @@
     const items = [];
     for (const { at, t, b } of thread()) {
       if (b) { if (NUDGE.includes(b.kind)) items.push({ at, who: 'bernard', text: b.body, id: `z${b.at}` }); continue; }
-      items.push({ at, who: 'me', text: t.me, memo: t.memo, id: `m${at}` });
+      items.push({ at, who: 'me', text: t.me, id: `m${at}` });
       if (t.bernard) items.push({ at, who: 'bernard', text: t.bernard, link: t.link, id: `b${at}` });
     }
     if (waiting) {
-      items.push({ at: Date.now(), who: 'me', text: waiting.text, memo: waiting.memo, id: `w${waiting.at}` });
+      items.push({ at: Date.now(), who: 'me', text: waiting.text, id: `w${waiting.at}` });
       items.push({ at: Date.now(), who: 'bernard', dots: true, id: 'dots' });
-    }
+    } else if (take) items.push({ at: Date.now(), who: 'me', text: take.words.join(' ') || 'Listening...', draft: true, id: 'draft' });
     const now = new Set(items.map((i) => i.id)), rows = [];
     // a line that was on screen while it was being sent is not new once it is answered
     const flew = seen && [...seen].some((id) => id[0] === 'w');
-    const lastMine = items.map((i) => i.who).lastIndexOf('me');
     items.forEach((i, n) => {
       if (!n || i.at - items[n - 1].at > 15 * 60000) rows.push(stamp(i.at));
       let p;
       if (i.dots) { p = bubble('bernard', ''); p.classList.add('dots'); p.setAttribute('aria-label', 'Bernard is typing'); p.append(...[0, 1, 2].map(() => document.createElement('i'))); }
-      else p = bubble(i.who, i.text, i.link, i.memo);
+      else p = bubble(i.who, i.text, i.link);
+      if (i.draft) p.classList.add('draft');
       const next = items[n + 1];
       if (!next || next.who !== i.who) p.classList.add('tail');
       if (seen && !seen.has(i.id) && !(flew && !waiting && i.id[0] === 'm')) p.classList.add('in');
+      if (seen && !seen.has(i.id) && i.who === 'bernard' && i.id[0] === 'b') spell(p);
       rows.push(p);
-      if (n === lastMine && !waiting) { const d = document.createElement('p'); d.className = 'delivered'; d.textContent = 'Delivered'; rows.push(d); }
     });
     seen = now;
     $('talk').replaceChildren(...rows);
@@ -202,16 +193,19 @@
   $('fresh').addEventListener('click', () => { turns = []; localStorage.removeItem(KEPT); status(''); $('later').hidden = true; chat(); });
 
   // One line to Bernard, typed or spoken. His answer, or false when there was none.
-  async function say(text, id, memo) {
+  async function say(text, id) {
     const at = Date.now();
-    sending = true; status(''); chat({ text, memo, at });
+    sending = true; status(''); chat({ text, at });
+    // a ramble (long, or a command with more after it): Bernard reads all of it, and no plain rule guesses at it
+    const memo = text.length > 300 || (/[.?!]\s+\S/.test(text) && /^(add|remind|todo|task|done|finish|move|remove|delete)\b/i.test(text));
     let ok = false;
     try {
-      const r = await talk({ text: memo ? text : plain(text), line: id, turns: context(), ...(memo ? { memo: true } : {}) });
+      const r = await talk({ text: memo ? text : plain(text.replace(/[.!]+$/, '')), line: id, turns: context(), ...(memo ? { memo: true } : {}) });
       if (!r.reply) throw new Error(r.error);
       ok = r.reply;
+      if (sound) aloud(r.reply);
       if (r.private) status(r.reply);
-      else { turns = [...turns, { at, me: text, bernard: r.reply, words: r.words, did: r.did, link: r.link, memo }].slice(-MOST); keep(); }
+      else { turns = [...turns, { at, me: text, bernard: r.reply, words: r.words, did: r.did, link: r.link }].slice(-MOST); keep(); }
     } catch { ok = false; }
     sending = false; chat(); todos().catch(() => {});
     return ok;
@@ -239,19 +233,69 @@
     $('line').value = $('line').value ? `${text} ${$('line').value}` : text; fit();
   });
 
-  // A voice memo: tap the mic, talk as long as you like, tap the arrow. It is typed out (Groq), then sent like a text.
-  // The recording is held until its words are safely with Bernard, so a lost signal never loses a ramble.
-  const LONGEST = 600, LIVE = 46;
-  let take = null;   // { rec, parts, secs, levels, since, clip, words }
+  // Voice: tap the mic and talk. At each pause the last stretch is typed out (Groq), so the words build up on screen;
+  // the send arrow sends them. Nothing recorded is dropped until the words are safely with Bernard.
+  const LONGEST = 600, LIVE = 46, PAUSE = 800, STRETCH = 20000;
+  // farm-box takes 60 pieces an hour; near that, stop cutting and let the rest be typed out on send
+  const PIECES = 45;
+  let pieces = [];
+  let take = null;   // { words, waiting, rec, stream, secs, since, levels, heard, began, typing }
   const elapsed = () => take.secs + (take.since ? (Date.now() - take.since) / 1000 : 0);
   function panel(open) { $('rec').hidden = !open; $('box').hidden = open; if (!open && !take?.busy) $('clock').textContent = '0:00'; }
+  const hear = (clip) => fetch(cfg.api.replace(/\/bell$/, '/farm-box'), { method: 'POST', headers: { 'content-type': clip.type, 'x-farm-key': key }, body: clip }).then((r) => r.json());
+  // one stretch of talking, as its own file
+  function stretch(mine) {
+    const type = ['audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(mine.stream, { audioBitsPerSecond: 32000, ...(type ? { mimeType: type } : {}) });
+    const parts = [], piece = { rec, heard: 0, began: Date.now() };
+    piece.stopped = new Promise((done) => {
+      rec.onstop = () => done(new Blob(parts, { type: (rec.mimeType || type || 'audio/mp4').split(';')[0] }));
+    });
+    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    rec.start(500);
+    mine.piece = piece;
+  }
+  function close(mine) {
+    const piece = mine.piece;
+    if (!piece) return;
+    mine.piece = null;
+    if (piece.rec.state !== 'inactive') piece.rec.stop();
+    mine.waiting.push({ clip: piece.stopped, heard: !!piece.heard });
+  }
+  // types out what is waiting, in order. False when something could not be typed yet (it stays waiting).
+  function typeOut(mine) {
+    mine.typing = (mine.typing || Promise.resolve()).then(async () => {
+      while (take === mine && mine.waiting.length) {
+        const next = mine.waiting[0], clip = await next.clip;
+        // a silent tail after words is not worth sending
+        if (clip.size && (next.heard || !mine.words.length)) {
+          let j;
+          try { pieces.push(Date.now()); j = await hear(clip); } catch { return false; }
+          if (take !== mine) return false;
+          if (j.text) { mine.words.push(j.text); if (j.left) mine.left = true; chat(); }
+          else if (/private/i.test(j.why || '')) mine.left = true;
+          else if (!/did not catch/i.test(j.why || '')) { status(j.why || 'That did not go through. Your recording is still here.'); return false; }
+          else mine.why = j.why;
+        }
+        mine.waiting.shift();
+      }
+      return true;
+    }).catch(() => false);
+    return mine.typing;
+  }
   function meter() {
-    if (!take?.since) return;
+    const mine = take;
+    if (!mine?.since) return;
     let v = 0;
-    if (take.ear) { const a = new Uint8Array(take.ear.fftSize); take.ear.getByteTimeDomainData(a); v = Math.min(1, Math.max(...a.map((x) => Math.abs(x - 128))) / 60); }
-    take.levels.push(v);
-    $('live').replaceChildren(...bars(take.levels.slice(-LIVE)));
+    if (mine.ear) { const a = new Uint8Array(mine.ear.fftSize); mine.ear.getByteTimeDomainData(a); v = Math.min(1, Math.max(...a.map((x) => Math.abs(x - 128))) / 60); }
+    mine.levels.push(v);
+    $('live').replaceChildren(...bars(mine.levels.slice(-LIVE)));
     $('clock').textContent = mmss(elapsed());
+    mine.floor = Math.min(v, mine.floor + 0.002);   // the room's own noise; it creeps up if the room gets louder
+    const piece = mine.piece, now = Date.now();
+    if (v > Math.max(mine.floor * 3, 0.06)) piece.heard = now;
+    pieces = pieces.filter((t) => now - t < 3600000);
+    if (piece.heard && pieces.length < PIECES && (now - piece.heard > PAUSE || now - piece.began > STRETCH)) { close(mine); stretch(mine); typeOut(mine); }
     if (elapsed() >= LONGEST) halt();
   }
   function release() {
@@ -260,151 +304,59 @@
   }
   // stops the microphone and keeps what was said
   function halt() {
-    if (!take?.since) return take?.stopped;
+    if (!take?.since) return;
     take.secs = elapsed(); take.since = 0; $('dot').className = 'still';
-    take.rec.stop(); release();
-    return take.stopped;
+    close(take); release(); typeOut(take);
   }
   async function record() {
     if (take || sending) return;
-    $('line').blur(); status('');
+    $('line').blur(); status(''); window.speechSynthesis?.cancel();
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { status('The microphone is off for Farm. Allow it in Settings.'); return; }
-    const type = ['audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-    const rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000, ...(type ? { mimeType: type } : {}) });
-    const parts = [];
-    take = { rec, parts, stream, secs: 0, since: Date.now(), levels: [] };
-    take.stopped = new Promise((done) => {
-      rec.onstop = () => done(new Blob(parts, { type: (rec.mimeType || type || 'audio/mp4').split(';')[0] }));
-    });
-    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-    try { const audio = new AudioContext(), ear = audio.createAnalyser(); ear.fftSize = 512; audio.createMediaStreamSource(stream).connect(ear); Object.assign(take, { audio, ear }); } catch { /* no meter, still records */ }
-    rec.start(1000);
+    take = { words: [], waiting: [], stream, secs: 0, since: Date.now(), levels: [], floor: 1 };
+    try { const audio = new AudioContext(), ear = audio.createAnalyser(); ear.fftSize = 512; audio.createMediaStreamSource(stream).connect(ear); audio.resume().catch(() => {}); Object.assign(take, { audio, ear }); } catch { /* no meter: it is all typed out on send */ }
+    stretch(take);
     navigator.wakeLock?.request('screen').then((l) => { if (take?.since) take.lock = l; else l.release(); }).catch(() => {});
     take.timer = setInterval(meter, 100);
-    $('dot').className = ''; $('clock').textContent = '0:00'; $('live').replaceChildren(); panel(true);
+    $('dot').className = ''; $('clock').textContent = '0:00'; $('live').replaceChildren(); panel(true); chat();
   }
-  function discard() { if (!take) return; halt(); take = null; panel(false); status(''); }
-  const hear = (clip) => fetch(cfg.api.replace(/\/bell$/, '/farm-box'), { method: 'POST', headers: { 'content-type': clip.type, 'x-farm-key': key }, body: clip }).then((r) => r.json());
-  async function sendMemo() {
+  function discard() { if (!take) return; halt(); take = null; panel(false); status(''); chat(); }
+  async function send() {
     if (!take || take.busy || sending) return;
     const mine = take;
     mine.busy = true;
-    const clip = await halt();
-    if (take !== mine) return;
-    if (mine.secs < 0.6) { discard(); return; }
-    const n = mine.levels.length, levels = Array.from({ length: 30 }, (_, i) => Math.round((mine.levels[Math.floor((i * n) / 30)] || 0) * 100) / 100);
-    const memo = { id: mine.id ||= crypto.randomUUID(), secs: mine.secs, levels };
-    if (!clips.has(memo.id)) clips.set(memo.id, URL.createObjectURL(clip));
+    if (sound) speechSynthesis.speak(new SpeechSynthesisUtterance(' '));   // an iPhone only speaks after a tap has spoken once
+    halt(); status('');
     try {
-      if (!mine.words) {
-        status('Typing it out...');
-        const j = await hear(clip);
-        if (take !== mine) return;
-        if (!j.text) { mine.busy = false; status(j.why || 'That did not go through. Your recording is still here.'); return; }
-        mine.words = j.text; mine.left = j.left || 0;
+      const typed = await typeOut(mine);
+      if (take !== mine) return;
+      if (!typed) { mine.busy = false; if (!$('reply').textContent) status('That did not go through. Your recording is still here.'); return; }
+      const text = mine.words.join(' ');
+      if (!text) {
+        take = null; panel(false); chat();
+        status(mine.left ? 'All of that looked private, so it stays off the Farm. Put it in on your Mac.' : mine.why || '');
+        return;
       }
-      panel(false);
-      if (!(await say(mine.words, mine.id, memo))) throw new Error('lost');
-      take = null; $('clock').textContent = '0:00';
+      mine.id ||= crypto.randomUUID();   // the same words sent again are not done twice
+      take = null; panel(false);
+      if (!(await say(text, mine.id))) { take = mine; throw new Error('lost'); }
+      $('clock').textContent = '0:00';
       if (mine.left) status('I left out a part that looked private.');
-    } catch { mine.busy = false; panel(true); status('That did not go through. Your recording is still here.'); }
+    } catch { mine.busy = false; panel(true); chat(); status('That did not go through. Your recording is still here.'); }
   }
   $('mic').addEventListener('click', () => record().catch(() => status('I could not start recording.')));
   $('trash').addEventListener('click', discard);
-  $('recSend').addEventListener('click', sendMemo);
+  $('recSend').addEventListener('click', send);
 
-  // Talking with Bernard: you speak, he answers out loud, then he listens again. It is typed out like a voice memo and
-  // read back in the phone's own voice, so it costs nothing extra. A pause sends what was said; so does a tap.
-  const HUSH = 1500, NOBODY = 12000, LONG = 60000;
-  let call = null;   // { turn, state, audio, ear, stream, rec, stopped, timer, lock, voice }
-  function phase(state, words = '') {
-    call.state = state; $('talking').dataset.state = state; $('said').textContent = words;
-    $('phase').textContent = { off: 'Tap to talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Bernard' }[state];
-    $('orb').setAttribute('aria-label', { off: 'Start talking', listening: 'Send what you said', thinking: 'Bernard is thinking', speaking: 'Stop him and talk' }[state]);
-    $('orb').style.transform = '';
-  }
-  function deaf() {
-    clearInterval(call.timer);
-    if (call.rec && call.rec.state !== 'inactive') call.rec.stop();
-    call.stream?.getTracks().forEach((t) => t.stop()); call.stream = null;
-  }
-  const rest = (words) => { deaf(); phase('off', words); };
-  async function listen() {
-    const mine = call, turn = ++mine.turn;
-    speechSynthesis.cancel(); deaf(); phase('listening');
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { if (call === mine) rest('The microphone is off for Farm. Allow it in Settings.'); return; }
-    if (call !== mine || mine.turn !== turn) { stream.getTracks().forEach((t) => t.stop()); return; }
-    const type = ['audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-    const rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000, ...(type ? { mimeType: type } : {}) });
-    const parts = [];
-    Object.assign(mine, { stream, rec });
-    mine.stopped = new Promise((done) => { rec.onstop = () => done(new Blob(parts, { type: (rec.mimeType || type || 'audio/mp4').split(';')[0] })); });
-    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-    rec.start(500);
-    const ear = mine.audio.createAnalyser(), wave = new Uint8Array(512), since = Date.now();
-    ear.fftSize = 512; mine.audio.createMediaStreamSource(stream).connect(ear); mine.audio.resume().catch(() => {});
-    let floor = 1, heard = 0;
-    mine.timer = setInterval(() => {
-      ear.getByteTimeDomainData(wave);
-      const level = Math.sqrt(wave.reduce((sum, x) => sum + (x - 128) ** 2, 0) / wave.length) / 128, now = Date.now();
-      floor = Math.min(level, floor + 0.0005);   // the room's own noise; it creeps up if the room gets louder
-      if (level > Math.max(floor * 3, 0.02)) heard = now;
-      $('orb').style.transform = `scale(${1 + Math.min(level * 2.5, 0.35)})`;
-      if ((heard && now - heard > HUSH) || now - since > LONG) answer();
-      else if (!heard && now - since > NOBODY) rest('I did not hear anything.');
-    }, 100);
-  }
-  async function answer() {
-    const mine = call, turn = mine.turn, current = () => call === mine && mine.turn === turn;
-    if (mine.state !== 'listening' || !mine.rec) return;
-    phase('thinking');
-    clearInterval(mine.timer);
-    const stopped = mine.stopped; deaf();
-    try {
-      const j = await hear(await stopped);
-      if (!current()) return;
-      if (!j.text) { rest(j.why || 'That did not go through.'); return; }
-      const text = j.text.replace(/[.!]+$/, '');
-      if (/^(bye|goodbye|stop|that'?s (all|it)|i'?m done)( bernard)?$/i.test(text)) { hangUp(); return; }
-      phase('thinking', text);
-      const reply = await say(text, crypto.randomUUID());
-      if (!current()) return;
-      if (!reply) { rest('That did not go through.'); return; }
-      phase('speaking', reply);
-      await aloud(reply);
-      if (current()) listen();
-    } catch { if (current()) rest('That did not go through.'); }
-  }
-  // iPhones sometimes never report that speech ended, so there is a time limit too
-  const aloud = (text) => new Promise((done) => {
-    const u = new SpeechSynthesisUtterance(text);
-    const limit = setTimeout(done, 3000 + text.length * 100);
-    u.onend = u.onerror = () => { clearTimeout(limit); done(); };
-    call.voice = u;   // held, or Safari can drop it before it ends
-    speechSynthesis.speak(u);
+  // Bernard is silent unless sound is switched on; then he reads answers in the phone's own voice.
+  let sound = localStorage.getItem('farm-sound') === 'on' && !!window.speechSynthesis;
+  const aloud = (text) => { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); };
+  function speaker() { $('sound').textContent = sound ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', String(sound)); $('sound').classList.toggle('off', !sound); }
+  $('sound').addEventListener('click', () => {
+    sound = !sound; localStorage.setItem('farm-sound', sound ? 'on' : 'off'); speaker();
+    speechSynthesis.cancel(); if (sound) aloud('Sound is on.');
   });
-  function hangUp() {
-    if (!call) return;
-    call.turn++; deaf(); speechSynthesis.cancel();
-    call.audio.close().catch(() => {}); call.lock?.release().catch(() => {});
-    call = null; $('talking').hidden = true; bottom();
-  }
-  $('openTalk').addEventListener('click', () => {
-    if (call || take || sending) return;
-    $('line').blur(); status(''); player.pause();
-    call = { turn: 0, audio: new AudioContext() };
-    speechSynthesis.speak(new SpeechSynthesisUtterance(' '));   // an iPhone only speaks after a tap has spoken once
-    navigator.wakeLock?.request('screen').then((l) => { if (call) call.lock = l; else l.release(); }).catch(() => {});
-    $('talking').hidden = false;
-    listen().catch(() => call && rest('I could not start listening.'));
-  });
-  $('orb').addEventListener('click', () => {
-    if (call?.state === 'listening') answer();
-    else if (call && call.state !== 'thinking') listen().catch(() => call && rest('I could not start listening.'));
-  });
-  $('endTalk').addEventListener('click', hangUp);
+  speaker();
 
   $('more').addEventListener('click', () => { all = !all; tasksShown(); });
   $('openLater').addEventListener('click', () => { $('line').blur(); $('later').hidden = false; });
@@ -435,11 +387,11 @@
 
   // A Home Screen app is resumed, not reloaded, so it can show an old page for days. Check each time it comes back.
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible') { halt(); hangUp(); return; }   // a recording stops and waits to be sent
+    if (document.visibilityState !== 'visible') { halt(); window.speechSynthesis?.cancel(); return; }   // a recording stops and waits to be sent
     try {
       const page = await (await fetch('index.html', { cache: 'no-store' })).text();
       const now = (/app\.js\?v=(\d+)/.exec(page) || [])[1];
-      if (now && now !== VERSION && !$('line').value && !sending && !take && !call) { location.reload(); return; }
+      if (now && now !== VERSION && !$('line').value && !sending && !take) { location.reload(); return; }
     } catch { return; }
     if (!$('home').hidden) { size(); paint(); if (!sending) chat(); box().catch(() => {}); }
   });
