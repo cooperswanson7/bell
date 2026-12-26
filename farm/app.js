@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '13';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '14';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
