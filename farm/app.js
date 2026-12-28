@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '21';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '22';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -61,6 +61,7 @@
     if (first) bottom();   // a hidden chat cannot scroll, so it opened on its oldest line
     if (me.approved && photos.length) postPhotos().catch(notYet);
     $('practice').hidden = me.live !== false;
+    $('copyKey').hidden = !me.approved;
     if (me.approved) await todos();
   }
   // The reminders view. Today holds what is overdue, due today or has no day yet.
@@ -456,6 +457,10 @@
 
   // what was just ticked, and its Undo, show wherever you are
   const showList = (open) => { $('later').hidden = !open; if (open) $('later').insertBefore($('status'), $('fresh')); else $('home').insertBefore($('status'), $('box')); };
+  // For the iPhone Shortcut behind the Action button (plan 2.3): it talks to Bernard as this phone.
+  $('copyKey').addEventListener('click', () => {
+    navigator.clipboard.writeText(key).then(() => status('Copied. Paste it into the shortcut, and do not share that shortcut.'), () => status('Could not copy. Try once more.'));
+  });
   $('openLater').addEventListener('click', () => { $('line').blur(); showList(true); });
   $('closeLater').addEventListener('click', () => showList(false));
   $('undo').addEventListener('click', async () => {
