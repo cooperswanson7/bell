@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '22';   // bump together with app.js?v= in index.html, or open apps will not reload
+  const VERSION = '23';   // bump together with app.js?v= in index.html, or open apps will not reload
   const cfg = window.BELL_CONFIG;   // the same public address and push key the older app uses
   const $ = (id) => document.getElementById(id);
   const show = (id) => ['install', 'setup', 'home'].forEach((s) => { $(s).hidden = s !== id; });
@@ -162,7 +162,7 @@
   };
   // Only a nudge about something they have to do reads as a text from Bernard. Summaries, calendar and mail buzzes
   // stay in the notification; today's list is already on screen.
-  const NUDGE = ['at', 'soon', 'late'];
+  const NUDGE = ['at', 'soon', 'late', 'missed'];
   // turns and buzzes in the order they happened
   const thread = () => [...turns.map((t) => ({ at: t.at, t })), ...buzzes.map((b) => ({ at: b.at, b }))].sort((a, b) => a.at - b.at);
   const bottom = () => { $('talk').scrollTop = $('talk').scrollHeight; };
